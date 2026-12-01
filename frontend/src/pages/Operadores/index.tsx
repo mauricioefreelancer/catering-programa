@@ -251,7 +251,7 @@ const Operadores = () => {
             </Button>
           )}
           {perm.eliminar && (
-            <Popconfirm title="¿Eliminar operador?" onConfirm={() => handleDelete(r.id)} okText="Sí" cancelText="No">
+            <Popconfirm title="¿Eliminar operador?" onConfirm={() => handleDelete(r.id)} okText="Eliminar" cancelText="Cancelar" okButtonProps={{ danger: true }}>
               <Button type="link" danger icon={<DeleteOutlined />}>Eliminar</Button>
             </Popconfirm>
           )}

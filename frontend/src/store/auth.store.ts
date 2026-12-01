@@ -72,25 +72,8 @@ export const useAuthStore = create<AuthState>()(
       hasPermission: (modulo, accion = 'ver') => {
         const state = get() as any
         const { permisos, usuario } = state
-        const rolName = String(usuario?.rol || usuario?.rolNombre || '').toLowerCase()
-        const perfilName = String(usuario?.perfil || '').toLowerCase()
-        const email = String(usuario?.email || '').toLowerCase()
-
-        if (
-          email === 'admin@example.com' ||
-          rolName.includes('administrador') ||
-          rolName.includes('maestro') ||
-          rolName.includes('gerencia') ||
-          rolName.includes('desarrollador') ||
-          rolName.includes('megacuadro') ||
-          perfilName === 'gerencia' ||
-          perfilName === 'administrador' ||
-          perfilName === 'desarrollador' ||
-          perfilName === 'megacuadro'
-        ) {
-          return true
-        }
-
+        // El acceso depende solo de la matriz de permisos del perfil (Roles y permisos),
+        // nunca del nombre del perfil.
         const mod = permisos[modulo]
         if (!mod) return false
         if (accion === 'ver' && (mod.ver || mod.crear || mod.editar || mod.eliminar)) return true

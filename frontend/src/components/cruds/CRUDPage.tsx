@@ -132,10 +132,7 @@ function CRUDPage<T extends Record<string, any>>(config: CRUDPageConfig<T>) {
           {perm.eliminar && (
             <Popconfirm
               title="¿Eliminar registro?"
-              onConfirm={() => handleDelete(r)}
-              okText="Sí"
-              cancelText="No"
-            >
+              onConfirm={() => handleDelete(r)} okText="Eliminar" cancelText="Cancelar" okButtonProps={{ danger: true }}>
               <Button type="link" danger icon={<DeleteOutlined />}>
                 Eliminar
               </Button>

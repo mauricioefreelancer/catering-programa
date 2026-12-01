@@ -220,6 +220,7 @@ const Maquinas = () => {
   const [espirales, setEspirales] = useState<Espiral[]>([])
   const [botones, setBotones] = useState<BotonNRQ[]>([])
   const perm = usePermissions('maquinas')
+  const permRecetas = usePermissions('recetasCafe')
 
   const [openEspModal, setOpenEspModal] = useState(false)
   const [editEspIdx, setEditEspIdx] = useState<number | null>(null)
@@ -670,7 +671,7 @@ const Maquinas = () => {
         <Space>
           {perm.editar && <Button type="link" icon={<EditOutlined />} onClick={() => openEdit(r)}>Editar</Button>}
           {perm.eliminar && (
-            <Popconfirm title="¿Eliminar máquina?" onConfirm={() => handleDelete(r.id)}>
+            <Popconfirm title="¿Eliminar máquina?" onConfirm={() => handleDelete(r.id)} okText="Eliminar" cancelText="Cancelar" okButtonProps={{ danger: true }}>
               <Button type="link" danger icon={<DeleteOutlined />}>Eliminar</Button>
             </Popconfirm>
           )}
@@ -1062,7 +1063,7 @@ const Maquinas = () => {
                                 <Button size="small" type="link" icon={<EditOutlined />} onClick={() => openEditEspiral(i)}>
                                   Editar
                                 </Button>
-                                <Popconfirm title={esCafe ? '¿Quitar este insumo?' : `¿Eliminar espiral ${r.espiral}?`} onConfirm={() => deleteEspiral(i)}>
+                                <Popconfirm title={esCafe ? '¿Quitar este insumo?' : `¿Eliminar espiral ${r.espiral}?`} onConfirm={() => deleteEspiral(i)} okText="Eliminar" cancelText="Cancelar" okButtonProps={{ danger: true }}>
                                   <Button size="small" type="link" danger icon={<DeleteOutlined />}>
                                     Quitar
                                   </Button>
@@ -1080,7 +1081,7 @@ const Maquinas = () => {
                 ? [
                     {
                       key: 'NRQ',
-                    label: `🔘 Botones y recetas ${totalBotones > 0 ? `· ${totalBotones}` : ''}`,
+                    label: `🔘 ${permRecetas.ver ? 'Botones y recetas' : 'Botones (café)'} ${totalBotones > 0 ? `· ${totalBotones}` : ''}`,
                     children: (
                       <>
                       <Card
@@ -1132,7 +1133,7 @@ const Maquinas = () => {
                                   <Button size="small" type="link" icon={<EditOutlined />} onClick={() => openEditBoton(i)}>
                                     Editar
                                   </Button>
-                                  <Popconfirm title={`¿Eliminar botón ${r.boton}?`} onConfirm={() => deleteBoton(i)}>
+                                  <Popconfirm title={`¿Eliminar botón ${r.boton}?`} onConfirm={() => deleteBoton(i)} okText="Eliminar" cancelText="Cancelar" okButtonProps={{ danger: true }}>
                                     <Button size="small" type="link" danger icon={<DeleteOutlined />}>
                                       Quitar
                                     </Button>
@@ -1143,7 +1144,7 @@ const Maquinas = () => {
                           ]}
                         />
                       </Card>
-                      {editing && <CafeteraRecetas idMaquina={editing.id} version={recetasVersion} puedeEditar={perm.editar} />}
+                      {editing && permRecetas.ver && <CafeteraRecetas idMaquina={editing.id} version={recetasVersion} puedeEditar={permRecetas.editar} />}
                       </>
                     ),
                   },

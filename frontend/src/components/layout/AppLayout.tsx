@@ -110,6 +110,8 @@ const AppLayout = () => {
     }
     if (hasPermission('productos')) {
       items.push({ key: '/productos', icon: <ShoppingCartOutlined />, label: <Link to="/productos">Productos</Link> })
+    }
+    if (hasPermission('recetasCafe')) {
       items.push({ key: '/productos/recetas-cafe', icon: <ExperimentOutlined />, label: <Link to="/productos/recetas-cafe">Recetas café</Link> })
     }
     if (hasPermission('precios')) {

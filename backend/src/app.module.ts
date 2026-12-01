@@ -20,6 +20,7 @@ import { AdminModule } from './admin/admin.module';
 import { DashboardModule } from './dashboard/dashboard.module';
 import { AuditMiddleware } from './common/audit.middleware';
 
+import { PermissionsGuard } from './auth/permissions.guard';
 import { RecetasCafeModule } from './recetas-cafe/recetas-cafe.module';
 @Module({
   imports: [
@@ -52,6 +53,11 @@ import { RecetasCafeModule } from './recetas-cafe/recetas-cafe.module';
     {
       provide: APP_GUARD,
       useClass: ThrottlerGuard,
+    },
+    // Hace cumplir los @Permissions(modulo, accion) de cada ruta.
+    {
+      provide: APP_GUARD,
+      useClass: PermissionsGuard,
     },
   ],
 })

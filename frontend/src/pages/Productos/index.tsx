@@ -132,6 +132,7 @@ const Productos = () => {
   const [receta, setReceta] = useState<Ingrediente[]>([])
   const [variantesCodigo, setVariantesCodigo] = useState<Producto[]>([])
   const perm = usePermissions('productos')
+  const permRecetas = usePermissions('recetasCafe')
 
   const normalizeTipo = (t: any): 'ESTANDAR' | 'MATERIA_PRIMA' | 'DOSIFICADO' => {
     if (typeof t === 'string') {
@@ -406,7 +407,7 @@ const Productos = () => {
             <Tag color="default" style={{ cursor: 'not-allowed' }}>🔒 Fijo</Tag>
           )}
           {perm.eliminar && r.tipo !== 'DOSIFICADO' && (
-            <Popconfirm title="¿Eliminar producto?" onConfirm={() => handleDelete(r.id)}>
+            <Popconfirm title="¿Eliminar producto?" onConfirm={() => handleDelete(r.id)} okText="Eliminar" cancelText="Cancelar" okButtonProps={{ danger: true }}>
               <Button type="link" danger icon={<DeleteOutlined />}>Eliminar</Button>
             </Popconfirm>
           )}
@@ -549,7 +550,7 @@ const Productos = () => {
                 </>
               ),
             },
-            ...(tipoSel === 'DOSIFICADO'
+            ...(tipoSel === 'DOSIFICADO' && permRecetas.ver
               ? [
                   {
                     key: 'RECETA',

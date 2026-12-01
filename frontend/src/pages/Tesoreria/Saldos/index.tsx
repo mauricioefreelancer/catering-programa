@@ -172,7 +172,7 @@ const Saldos = () => {
             </Button>
           )}
           {perm.eliminar && (
-            <Popconfirm title="¿Eliminar saldo?" onConfirm={() => handleDelete(r.id)}>
+            <Popconfirm title="¿Eliminar saldo?" onConfirm={() => handleDelete(r.id)} okText="Eliminar" cancelText="Cancelar" okButtonProps={{ danger: true }}>
               <Button type="link" danger icon={<DeleteOutlined />}>Eliminar</Button>
             </Popconfirm>
           )}

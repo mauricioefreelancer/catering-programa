@@ -120,7 +120,7 @@ export const routes = createBrowserRouter([
       {
         path: 'productos/recetas-cafe',
         element: (
-          <PermissionRoute modulo="productos" accion="ver">
+          <PermissionRoute modulo="recetasCafe" accion="ver">
             <RecetasEstandar />
           </PermissionRoute>
         ),

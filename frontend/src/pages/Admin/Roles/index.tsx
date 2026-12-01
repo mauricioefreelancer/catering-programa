@@ -31,8 +31,10 @@ const MODULOS = [
   { key: 'maquinas', label: '🖥️ Máquinas' },
   { key: 'operadores', label: '👷 Operadores' },
   { key: 'inventario', label: '📥 Inventario / Ingresos' },
+  { key: 'pedidosOperador', label: '📋 Pedidos de operadores' },
   { key: 'despachos', label: '📤 Despachos' },
   { key: 'tesoreria', label: '💵 Tesorería' },
+  { key: 'recetasCafe', label: '☕ Recetas café (estándar y por máquina)' },
   { key: 'admin', label: '⚙️ Administración' },
 ]
 
@@ -233,7 +235,7 @@ const Roles = () => {
           <Space>
             {perm.editar && <Button type="link" icon={<EditOutlined />} onClick={() => openEdit(r)}>Editar</Button>}
             {perm.eliminar && (
-              <Popconfirm title="¿Eliminar rol?" onConfirm={() => handleDelete(r.id)}>
+              <Popconfirm title="¿Eliminar rol?" onConfirm={() => handleDelete(r.id)} okText="Eliminar" cancelText="Cancelar" okButtonProps={{ danger: true }}>
                 <Button type="link" danger icon={<DeleteOutlined />}>Eliminar</Button>
               </Popconfirm>
             )}

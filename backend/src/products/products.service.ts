@@ -97,10 +97,8 @@ export class ProductsService {
   }
 
   async findOne(id: number) {
-    const p = await this.prisma.productos.findUnique({
-      where: { idProducto: id },
-      include: { recetasEstandar: { orderBy: [{ varianteCafe: 'asc' }, { categoriaInsumo: 'asc' }] } },
-    });
+    // Las recetas de café se consultan solo desde /recetas-cafe (permiso propio).
+    const p = await this.prisma.productos.findUnique({ where: { idProducto: id } });
     if (!p) throw new NotFoundException('Producto no encontrado');
     return p;
   }

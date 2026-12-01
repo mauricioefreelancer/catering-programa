@@ -20,7 +20,7 @@ const { verificarEntorno } = require('./verificar-entorno');
 const CONSERVAR = ['USUARIOS_SISTEMA', 'ROLES_PERFILES', 'PARAMETROS_SISTEMA', '_prisma_migrations'];
 const MODULOS = [
   'admin', 'precios', 'clientes', 'maquinas', 'dashboard', 'despachos', 'productos', 'tesoreria',
-  'inventario', 'megacuadro', 'operadores', 'proveedores', 'preciosCliente', 'pedidosOperador',
+  'inventario', 'megacuadro', 'operadores', 'proveedores', 'preciosCliente', 'pedidosOperador', 'recetasCafe',
 ];
 const ADMIN = { rol: 'Engenitix', login: 'Engenitix', nombre: 'Engenitix', email: 'engenitix@erp.local' };
 const DEMO_EMAIL = 'admin@example.com';

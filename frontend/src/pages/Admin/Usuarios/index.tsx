@@ -266,7 +266,7 @@ const Usuarios = () => {
             setOpen(true)
           }}>Editar</Button>}
           {perm.eliminar && (
-            <Popconfirm title="¿Eliminar usuario?" onConfirm={() => handleDelete(r.id)}>
+            <Popconfirm title="¿Eliminar usuario?" onConfirm={() => handleDelete(r.id)} okText="Eliminar" cancelText="Cancelar" okButtonProps={{ danger: true }}>
               <Button type="link" danger icon={<DeleteOutlined />}>Eliminar</Button>
             </Popconfirm>
           )}

@@ -623,7 +623,7 @@ const AdminDataPanel = () => {
       render: (_: any, row: any) => (
         <Space>
           <Button size="small" type="link" icon={<EditOutlined />} onClick={() => openEdit(row)}>Editar</Button>
-          <Popconfirm title="¿Eliminar este registro?" onConfirm={() => onDelete(row)} okText="Eliminar" cancelText="Cancelar" okButtonProps={{ danger: true }} icon={<ExclamationCircleFilled style={{ color: '#ff4d4f' }} />}>
+          <Popconfirm title="¿Eliminar este registro?" onConfirm={() => onDelete(row)} icon={<ExclamationCircleFilled style={{ color: '#ff4d4f' }} />} okText="Eliminar" cancelText="Cancelar" okButtonProps={{ danger: true }}>
             <Button size="small" type="link" danger icon={<DeleteOutlined />}>Eliminar</Button>
           </Popconfirm>
         </Space>
