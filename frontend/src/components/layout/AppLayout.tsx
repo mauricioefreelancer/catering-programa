@@ -37,7 +37,7 @@ const AppLayout = () => {
   const [collapsed, setCollapsed] = useState(false)
   const [isMobile, setIsMobile] = useState(false)
   const [drawerOpen, setDrawerOpen] = useState(false)
-  const { usuario, logout, hasPermission } = useAuth()
+  const { usuario, logout, hasPermission, refrescarPermisos } = useAuth()
   const location = useLocation()
   const navigate = useNavigate()
   const {
@@ -58,6 +58,23 @@ const AppLayout = () => {
     return '/dashboard'
   }
   const homeRoute = getHomeRoute()
+
+  // Permisos vigentes del perfil: al abrir y al volver a la pestaña (máx. una vez por minuto).
+  useEffect(() => {
+    let ultimo = 0
+    const refrescar = () => {
+      if (document.visibilityState === 'hidden' || Date.now() - ultimo < 60_000) return
+      ultimo = Date.now()
+      void refrescarPermisos()
+    }
+    refrescar()
+    document.addEventListener('visibilitychange', refrescar)
+    window.addEventListener('focus', refrescar)
+    return () => {
+      document.removeEventListener('visibilitychange', refrescar)
+      window.removeEventListener('focus', refrescar)
+    }
+  }, [refrescarPermisos])
 
   useEffect(() => {
     const checkMobile = () => {

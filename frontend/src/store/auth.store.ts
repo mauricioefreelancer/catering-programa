@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
-import { post } from '../api/services/api'
+import { get as get_, post } from '../api/services/api'
 
 export interface Permisos {
   [modulo: string]: {
@@ -38,6 +38,7 @@ interface AuthState {
   logout: () => void
   hasPermission: (modulo: string, accion?: string) => boolean
   setUsuario: (u: Usuario) => void
+  refrescarPermisos: () => Promise<void>
 }
 
 const mergePermisos = (base?: Permisos, excepciones?: Permisos): Permisos => {
@@ -78,6 +79,19 @@ export const useAuthStore = create<AuthState>()(
         if (!mod) return false
         if (accion === 'ver' && (mod.ver || mod.crear || mod.editar || mod.eliminar)) return true
         return !!mod[accion]
+      },
+      // Trae de la base los permisos vigentes del perfil: un cambio de perfil aplica sin cerrar sesión.
+      refrescarPermisos: async () => {
+        if (!(get() as any).token) return
+        try {
+          const me: any = await get_('/auth/me')
+          if (me?.permisos) {
+            const usuario = { ...((get() as any).usuario || {}), permisos: me.permisos, excepciones_permisos: undefined }
+            ;(set as any)({ usuario, permisos: mergePermisos(me.permisos, undefined) })
+          }
+        } catch {
+          /* sin conexión: se conservan los permisos guardados */
+        }
       },
       setUsuario: (u) => {
         const permisos = mergePermisos((u as any)?.permisos, (u as any)?.excepciones_permisos)
