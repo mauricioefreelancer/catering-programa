@@ -25,7 +25,7 @@ const MODULOS = [
 const ADMIN = { rol: 'Engenitix', login: 'Engenitix', nombre: 'Engenitix', email: 'engenitix@erp.local' };
 const DEMO_EMAIL = 'admin@example.com';
 // Catálogo fijo de productos terminados de café: se recarga después de vaciar las tablas.
-const CATALOGOS_CAFE = ['20261128120000_catalogo_productos_terminados', '20261202210000_capuchino_vainilla_y_gramaje']
+const CATALOGOS_CAFE = ['20261128120000_catalogo_productos_terminados', '20261202210000_capuchino_vainilla_y_gramaje', '20261202220000_unificar_capuchino_vainilla']
   .map(m => path.join(__dirname, '..', 'prisma', 'migrations', m, 'migration.sql'));
 
 function sentencias(sql) {

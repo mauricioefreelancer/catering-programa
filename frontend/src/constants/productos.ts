@@ -10,7 +10,7 @@ export const CATEGORIAS_INSUMO: { value: string; color: string; label: string; u
   { value: 'VASO', color: 'cyan', label: '🥤 Vaso', unidadConsumo: 'Unidad' },
   { value: 'MEZCLADOR', color: 'geekblue', label: '🥄 Mezclador', unidadConsumo: 'Unidad' },
   { value: 'AZUCAR', color: 'gold', label: '🍬 Azúcar', unidadConsumo: 'Gramo' },
-  { value: 'CAPUCHINO_VANILLA', color: 'magenta', label: '🍦 Capuchino vanilla', unidadConsumo: 'Gramo' },
+  { value: 'CAPUCHINO_VAINILLA', color: 'magenta', label: '🍦 Capuchino vainilla', unidadConsumo: 'Gramo' },
 ]
 
 /**
