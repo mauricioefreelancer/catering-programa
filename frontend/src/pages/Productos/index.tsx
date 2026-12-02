@@ -48,6 +48,8 @@ interface Producto {
   stock_max: number
   activo?: boolean
   variantes?: string[]
+  costo_sin_mezclador?: number | null
+  mezclador?: 'OK' | 'PENDIENTE' | 'NA'
 }
 
 const TIPOS_VALIDOS = ['ESTANDAR', 'MATERIA_PRIMA', 'DOSIFICADO'] as const
@@ -157,6 +159,8 @@ const Productos = () => {
         stock_max: Number(p.stockMax || p.stock_max || 0),
         activo: p.estado !== false,
         variantes: Array.isArray(p.variantesCafe) ? p.variantesCafe : [],
+        costo_sin_mezclador: p.costoSinMezclador != null ? Number(p.costoSinMezclador) : null,
+        mezclador: p.mezclador === 'OK' || p.mezclador === 'PENDIENTE' || p.mezclador === 'NA' ? p.mezclador : undefined,
       }))
       setData(mapped)
       setProveedoresList(respProv?.data || [])
@@ -340,7 +344,22 @@ const Productos = () => {
           : <Tag color="geekblue">☕ Grano</Tag>
       },
     },
-    { title: 'Costo Base', dataIndex: 'costo_base', key: 'costo_base', render: (v: number) => `$ ${v.toLocaleString('es-CO')}` },
+    {
+      title: 'Costo Base', dataIndex: 'costo_base', key: 'costo_base',
+      render: (v: number, r: Producto) => {
+        const pesos = (n: number) => `$ ${n.toLocaleString('es-CO')}`
+        if (r.tipo !== 'DOSIFICADO' || r.mezclador === undefined) return pesos(v)
+        return (
+          <div style={{ lineHeight: 1.4 }}>
+            <div><span style={{ color: '#888', fontSize: 12 }}>Sin mezclador </span>{pesos(r.costo_sin_mezclador ?? v)}</div>
+            <div><span style={{ color: '#888', fontSize: 12 }}>Con mezclador </span>
+              {r.mezclador === 'PENDIENTE' ? <Tag color="gold" style={{ marginInlineEnd: 0 }}>Pendiente</Tag>
+                : r.mezclador === 'NA' ? <span style={{ color: '#bbb' }}>No lleva</span> : pesos(v)}
+            </div>
+          </div>
+        )
+      },
+    },
     { title: 'Costo Total + IVA', dataIndex: 'costo_total', key: 'costo_total', render: (v: number) => `$ ${v.toLocaleString('es-CO')}`, width: 160 },
     {
       title: 'Stock Actual',

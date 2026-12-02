@@ -2,8 +2,8 @@ import { Injectable, NotFoundException, BadRequestException } from '@nestjs/comm
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateProductoDto, UpdateProductoDto, QueryProductoDto } from './dto/producto.dto';
 import { Prisma } from '@prisma/client';
-import { bloquearCostos, recalcularPorMateriasPrimas, recalcularReceta } from '../common/costo-receta';
-import { esCategoriaInsumo, nombreCategoria, tipoCafeDeCategoria, unidadCategoria } from '../common/receta-cafe';
+import { bloquearCostos, costosPorCategoria, recalcularPorMateriasPrimas, recalcularReceta } from '../common/costo-receta';
+import { costoRecetaEstandar, esCategoriaInsumo, nombreCategoria, tipoCafeDeCategoria, unidadCategoria } from '../common/receta-cafe';
 import { paginar } from '../common/paginacion';
 import { costoConIva } from '../common/iva';
 
@@ -95,11 +95,25 @@ export class ProductsService {
     ]);
     // Variantes de café de cada producto terminado (solo los nombres: la receta es de Recetas café).
     const ids = data.filter(p => p.tipoProducto === 'DOSIFICADO').map(p => p.idProducto);
-    const variantes = ids.length ? await this.prisma.recetasEstandar.findMany({
-      where: { idProdTerm: { in: ids } }, select: { idProdTerm: true, varianteCafe: true }, distinct: ['idProdTerm', 'varianteCafe'],
+    const lineas = ids.length ? await this.prisma.recetasEstandar.findMany({
+      where: { idProdTerm: { in: ids } }, select: { idProdTerm: true, varianteCafe: true, categoriaInsumo: true, cantidadDosis: true },
     }) : [];
-    const conVariantes = data.map(p => p.tipoProducto === 'DOSIFICADO'
-      ? { ...p, variantesCafe: variantes.filter(v => v.idProdTerm === p.idProducto).map(v => v.varianteCafe).sort() } : p);
+    // Costo del terminado sin mezclador y con él. Con mezclador queda PENDIENTE mientras no haya un insumo
+    // de mezclador registrado (activo y con equivalencia) que permita valorarlo.
+    const costos = ids.length ? await costosPorCategoria(this.prisma as any) : new Map();
+    const conVariantes = data.map(p => {
+      if (p.tipoProducto !== 'DOSIFICADO') return p;
+      const propias = lineas.filter(l => l.idProdTerm === p.idProducto)
+        .map(l => ({ variante: l.varianteCafe, categoria: l.categoriaInsumo, cantidad: l.cantidadDosis }));
+      const variante = ['GRANO', 'SOLUBLE', 'SIN_CAFE'].find(v => propias.some(l => l.variante === v));
+      const llevaMezclador = propias.some(l => l.variante === variante && l.categoria === 'MEZCLADOR');
+      return {
+        ...p,
+        variantesCafe: [...new Set(propias.map(l => l.variante))].sort(),
+        costoSinMezclador: Number(costoRecetaEstandar(propias.filter(l => l.categoria !== 'MEZCLADOR'), costos) ?? 0),
+        mezclador: !llevaMezclador ? 'NA' : costos.has('MEZCLADOR') ? 'OK' : 'PENDIENTE',
+      };
+    });
     return { data: conVariantes, total, skip, take };
   }
 

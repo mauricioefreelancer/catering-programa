@@ -24,6 +24,9 @@ export interface ProductoInventario {
   stock_max: number
   activo?: boolean
   variantes?: string[]
+  /** Terminados café: costo de la receta sin mezclador y estado del costo con mezclador. */
+  costo_sin_mezclador?: number | null
+  mezclador?: 'OK' | 'PENDIENTE' | 'NA'
 }
 
 export interface FiltrosInventario {
@@ -109,7 +112,10 @@ export const COLUMNAS: Columna[] = [
   { clave: 'unidades', titulo: 'Unidad de compra', grupos: ['INSUMOS'], formato: 'texto', ancho: 16, valor: (p) => p.unidad_compra },
   { clave: 'unidadConsumo', titulo: 'Unidad de consumo', grupos: ['INSUMOS'], formato: 'texto', ancho: 16, valor: (p) => p.unidad_consumo },
   { clave: 'equivalencia', titulo: 'Equivalencia (gramos o unidades por empaque)', grupos: ['INSUMOS'], formato: 'decimal', ancho: 22, valor: (p) => p.equivalencia },
-  { clave: 'costoBase', titulo: 'Costo base', grupos: TODOS, formato: 'pesos', ancho: 14, valor: (p) => p.costo_base },
+  { clave: 'costoBase', titulo: 'Costo base', grupos: CON_STOCK, formato: 'pesos', ancho: 14, valor: (p) => p.costo_base },
+  { clave: 'costoSinMezclador', titulo: 'Costo base sin mezclador', grupos: ['TERMINADOS'], formato: 'pesos', ancho: 22, valor: (p) => p.costo_sin_mezclador ?? p.costo_base },
+  { clave: 'costoConMezclador', titulo: 'Costo base con mezclador', grupos: ['TERMINADOS'], formato: 'pesos', ancho: 24,
+    valor: (p) => (p.mezclador === 'PENDIENTE' ? 'Pendiente (sin insumo mezclador)' : p.mezclador === 'NA' ? 'No lleva mezclador' : p.costo_base) },
   { clave: 'iva', titulo: 'IVA', grupos: TODOS, formato: 'porcentaje', ancho: 8, valor: (p) => p.iva },
   { clave: 'costoTotal', titulo: 'Costo total + IVA', grupos: TODOS, formato: 'pesos', ancho: 16, valor: (p) => p.costo_total },
   { clave: 'costoConsumo', titulo: 'Costo por unidad de consumo', grupos: ['INSUMOS'], formato: 'decimal', ancho: 18, valor: (p) => (p.equivalencia > 0 ? p.costo_base / p.equivalencia : 0) },
