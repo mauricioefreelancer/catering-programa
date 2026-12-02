@@ -8,19 +8,6 @@ import { calcularDespacho, PEDIDOS_ABIERTOS } from '../common/reposicion';
 export class DespachosService {
   constructor(private prisma: PrismaService) {}
 
-  async pedidosPendientes() {
-    return this.prisma.pedidosOperador.findMany({
-      where: { estado: { in: PEDIDOS_ABIERTOS } },
-      include: {
-        maquina: true,
-        operador: true,
-        producto: true,
-        mapaMp: true,
-      },
-      orderBy: { fechaHora: 'asc' },
-    });
-  }
-
   async pendientes() {
     const raw: any = await this.prisma.$queryRaw`
       SELECT p.*, m."Serial", m."Ubicacion_Esp", o."Nombre_Completo", pr."Nombre_Producto",

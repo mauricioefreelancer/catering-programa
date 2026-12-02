@@ -103,12 +103,6 @@ export class UpdateProductoDto {
   @IsOptional() @IsInt() @Min(0) stock_actual?: number;
 }
 
-export class CreateRecetaDto {
-  @IsInt() @IsNotEmpty() idMatPrima: number;
-  @IsNumber() @IsNotEmpty() cantidadDosis: number;
-  @IsString() @IsNotEmpty() unidadDosis: string;
-}
-
 export class QueryProductoDto {
   @IsOptional() skip?: string;
   @IsOptional() take?: string;

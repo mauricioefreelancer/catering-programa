@@ -9,10 +9,6 @@ import { Permissions } from '../auth/permissions.guard';
 export class DespachosController {
   constructor(private readonly srv: DespachosService) {}
 
-  @Get('dashboard-bodega/pedidos-pendientes')
-  @Permissions('despachos', 'ver')
-  pedidosPendientes() { return this.srv.pedidosPendientes(); }
-
   @Get('despachos/pendientes')
   @Permissions('despachos', 'ver')
   pendientes() { return this.srv.pendientes(); }

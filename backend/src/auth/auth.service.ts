@@ -85,42 +85,4 @@ export class AuthService {
       },
     };
   }
-
-  async refreshToken(refresh: string) {
-    let decoded: any;
-    try {
-      decoded = this.jwtService.verify(refresh, { secret: process.env.JWT_SECRET });
-    } catch (e) {
-      throw new UnauthorizedException('Refresh token inválido');
-    }
-    const usuario = await this.prisma.usuariosSistema.findUnique({
-      where: { idUsuario: decoded.sub },
-      include: { rol: true },
-    });
-    if (!usuario || !usuario.estado) {
-      throw new UnauthorizedException('Usuario no encontrado o inactivo');
-    }
-
-    const permisosRol = (usuario.rol.permisosCrud || {}) as Record<string, Record<string, boolean>>;
-    const excepciones = (usuario.permisosExcepcion || {}) as Record<string, Record<string, boolean>>;
-    const merged: Record<string, Record<string, boolean>> = {};
-    for (const m of Object.keys(permisosRol)) {
-      merged[m] = { ...permisosRol[m] };
-    }
-    for (const m of Object.keys(excepciones)) {
-      merged[m] = { ...(merged[m] || {}), ...excepciones[m] };
-    }
-    const payload: JwtPayload = {
-      sub: usuario.idUsuario,
-      email: usuario.email,
-      idRol: usuario.idRol,
-      permisos: merged,
-    };
-    return {
-      accessToken: this.jwtService.sign(payload, {
-        secret: SIGN_SECRET(process.env.JWT_SECRET),
-        expiresIn: SIGN_EXPIRES(process.env.JWT_EXPIRES_IN || '7d'),
-      }),
-    };
-  }
 }

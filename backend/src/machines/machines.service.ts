@@ -2,14 +2,13 @@ import { Injectable, NotFoundException, BadRequestException, ConflictException }
 import { PrismaService } from '../prisma/prisma.service';
 import { esVarianteCafe, VarianteCafe } from '../common/receta-cafe';
 import { categoriasMaquina, completarRecetasBotones, reconstruirRecetaBoton, variantesDisponibles } from '../recetas-cafe/receta-boton.db';
-import { RecetasCafeService } from '../recetas-cafe/recetas-cafe.service';
 import {
-  CreateMaquinaDto, UpdateMaquinaDto, AsignarMaquinaDto,
-  CreateMapaMPDto, UpdateMapaMPDto, CreateMapaNRQDto, UpdateMapaNRQDto, QueryMaquinaDto,
+  CreateMaquinaDto, UpdateMaquinaDto, QueryMaquinaDto,
 } from './dto/maquina.dto';
 import { Prisma } from '@prisma/client';
 import { baseEspirales, ultimasLecturas } from '../common/ultimas-lecturas';
 import { ParametrosService } from '../admin/parametros.service';
+import { paginar } from '../common/paginacion';
 
 function porcentajeValido(valor: unknown): number | undefined {
   if (valor == null) return undefined;
@@ -35,11 +34,10 @@ function tipoCanonico(tipo?: string): string | undefined {
 
 @Injectable()
 export class MachinesService {
-  constructor(private prisma: PrismaService, private parametros: ParametrosService, private recetas: RecetasCafeService) {}
+  constructor(private prisma: PrismaService, private parametros: ParametrosService) {}
 
-  async findAll(query: QueryMaquinaDto) {
-    const skip = query.skip ? parseInt(query.skip) : 0;
-    const take = query.take ? parseInt(query.take) : 50;
+  async findAll(query: QueryMaquinaDto, idUsuarioOperador?: number | null) {
+    const { skip, take } = paginar(query);
     const where: any = {};
     if (query.search) {
       where.OR = [
@@ -48,6 +46,12 @@ export class MachinesService {
       ];
     }
     if (query.tipo) where.tipo = query.tipo;
+    if (idUsuarioOperador) {
+      // Panel del operador: el servidor entrega solo sus máquinas (antes se filtraba en el
+      // navegador sobre una lista cortada). Un usuario sin ficha de operador ve todas.
+      const operador = await this.prisma.operadores.findFirst({ where: { idUsuario: idUsuarioOperador }, select: { idOperador: true } });
+      if (operador) where.idOperador = operador.idOperador;
+    }
     const [data, total] = await Promise.all([
       this.prisma.maquinasYTiendas.findMany({
         skip, take, where, orderBy: { fechaCreacion: 'desc' },
@@ -157,11 +161,6 @@ export class MachinesService {
     return this.prisma.maquinasYTiendas.delete({ where: { idMaquina: id } });
   }
 
-  async asignar(id: number, dto: AsignarMaquinaDto, userId?: number | null) {
-    await this.findOne(id);
-    return this.prisma.maquinasYTiendas.update({ where: { idMaquina: id }, data: dto });
-  }
-
   async getUltimasLecturas(id: number) {
     const tolerancias = await this.parametros.tolerancias();
     return this.prisma.$transaction(async tx => {
@@ -186,91 +185,6 @@ export class MachinesService {
         umbralDiferenciaVenta: tolerancias.venta.toNumber(),
       };
     }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
-  }
-
-  async getMapaMP(id: number) {
-    await this.findOne(id);
-    return this.prisma.mapaMateriaPrima.findMany({ where: { idMaquina: id }, include: { producto: true }, orderBy: { espiralCodigo: 'asc' } });
-  }
-
-  async addMapaMP(id: number, dto: CreateMapaMPDto) {
-    const maq = await this.findOne(id);
-    await this.validarProductoTolva(maq.tipo, dto.espiralCodigo, dto.idProducto);
-    const categoriasAntes = await categoriasMaquina(this.prisma as any, id);
-    const creada = await this.prisma.mapaMateriaPrima.create({
-      data: { idMaquina: id, idProducto: dto.idProducto, espiralCodigo: dto.espiralCodigo,
-        capacidadMax: dto.capacidadMax ?? 0, lecturaInicial: dto.lecturaInicial,
-        ...porcentajeEspiral(dto.porcentajeCliente, dto.precioCero) },
-    });
-    await this.completarRecetas(id, categoriasAntes);
-    return creada;
-  }
-
-  async updateMapaMP(id: number, idMapa: number, dto: UpdateMapaMPDto) {
-    const m = await this.prisma.mapaMateriaPrima.findUnique({ where: { idMapaMp: idMapa } });
-    if (!m || m.idMaquina !== id) throw new NotFoundException('Mapa MP no encontrado');
-    if (dto.idProducto != null) {
-      const maq = await this.findOne(id);
-      await this.validarProductoTolva(maq.tipo, m.espiralCodigo, dto.idProducto);
-    }
-    const { precioCero, porcentajeCliente, ...data } = dto;
-    return this.prisma.mapaMateriaPrima.update({ where: { idMapaMp: idMapa }, data: { ...data, ...porcentajeEspiral(porcentajeCliente, precioCero) } });
-  }
-
-  async removeMapaMP(id: number, idMapa: number) {
-    const m = await this.prisma.mapaMateriaPrima.findUnique({ where: { idMapaMp: idMapa } });
-    if (!m || m.idMaquina !== id) throw new NotFoundException('Mapa MP no encontrado');
-    if (await this.prisma.lecturasNrq.count({ where: { idMapaMp: idMapa } })) {
-      throw new ConflictException('El espiral tiene lecturas históricas y no se puede eliminar');
-    }
-    return this.prisma.mapaMateriaPrima.delete({ where: { idMapaMp: idMapa } });
-  }
-
-  async getMapaNRQ(id: number) {
-    const maq = await this.findOne(id);
-    this.validarMapaCafe(maq.tipo);
-    return this.prisma.mapaCafeNrq.findMany({ where: { idMaquina: id }, include: { productoTerminado: true }, orderBy: { opcionBoton: 'asc' } });
-  }
-
-  async addMapaNRQ(id: number, dto: CreateMapaNRQDto) {
-    const maq = await this.findOne(id);
-    this.validarMapaCafe(maq.tipo);
-    return this.prisma.mapaCafeNrq.create({
-      data: { idMaquina: id, idProdTerm: dto.idProdTerm, opcionBoton: dto.opcionBoton,
-        lecturaInicial: dto.lecturaInicial, porcentajeCliente: porcentajeValido(dto.porcentajeCliente) },
-    });
-  }
-
-  async updateMapaNRQ(id: number, idMapa: number, dto: UpdateMapaNRQDto) {
-    const maq = await this.findOne(id);
-    this.validarMapaCafe(maq.tipo);
-    const m = await this.prisma.mapaCafeNrq.findUnique({ where: { idMapaNrq: idMapa } });
-    if (!m || m.idMaquina !== id) throw new NotFoundException('Mapa NRQ no encontrado');
-    return this.prisma.mapaCafeNrq.update({ where: { idMapaNrq: idMapa },
-      data: { ...dto, porcentajeCliente: porcentajeValido(dto.porcentajeCliente) } });
-  }
-
-  async removeMapaNRQ(id: number, idMapa: number) {
-    const maq = await this.findOne(id);
-    this.validarMapaCafe(maq.tipo);
-    const m = await this.prisma.mapaCafeNrq.findUnique({ where: { idMapaNrq: idMapa } });
-    if (!m || m.idMaquina !== id) throw new NotFoundException('Mapa NRQ no encontrado');
-    if (await this.prisma.lecturasNrq.count({ where: { idMapaNrq: idMapa } })) {
-      throw new ConflictException('El botón tiene lecturas históricas y no se puede eliminar');
-    }
-    return this.prisma.mapaCafeNrq.delete({ where: { idMapaNrq: idMapa } });
-  }
-
-  // ============================================================
-  // Rendimiento de dosificados (máquina café)
-  // Calcula, a partir de las Materias Primas en las espirales y de
-  // las recetas de cada botón (dosificado), cuántas tazas/servicios
-  // se pueden servir y cuánto consume cada MP.
-  // ============================================================
-  async rendimiento(id: number) {
-    const m = await this.findOne(id);
-    this.validarMapaCafe(m.tipo);
-    return this.recetas.vistaCafetera(id);
   }
 
   // ============================================================
@@ -321,7 +235,7 @@ export class MachinesService {
       where: { idMaquina: id, espiralCodigo: { notIn: codigos } },
     });
     await this.completarRecetas(id, categoriasAntes);
-    return this.getMapaMP(id);
+    return this.prisma.mapaMateriaPrima.findMany({ where: { idMaquina: id }, include: { producto: true }, orderBy: { espiralCodigo: 'asc' } });
   }
 
   async saveMapaBotones(id: number, botones: any[]) {
@@ -381,7 +295,7 @@ export class MachinesService {
         for (const { boton, variante } of porArmar) await reconstruirRecetaBoton(tx, boton, variante);
       });
     }
-    return this.getMapaNRQ(id);
+    return this.prisma.mapaCafeNrq.findMany({ where: { idMaquina: id }, include: { productoTerminado: true }, orderBy: { opcionBoton: 'asc' } });
   }
 
   /** Los botones reciben, con su dosis estándar, los insumos que la máquina acaba de agregar. */
@@ -537,39 +451,5 @@ export class MachinesService {
     const out: Record<string, string | null> = {};
     for (const k of keys) out[k] = this.norm(obj[k]) || null;
     return out;
-  }
-
-  // ============================================================
-  // CONSULTA DE HISTORIAL DE MEDIOS DE PAGO
-  // Permite filtrar por máquina, serial de dispositivo y rango de fechas.
-  // GET /maquinas/historial-medios-pago?maquinaId=&serial=&fechaDesde=&fechaHasta=
-  // ============================================================
-  async historialMediosPago(query: { maquinaId?: string; serial?: string; fechaDesde?: string; fechaHasta?: string }) {
-    const where: any = {};
-    if (query.maquinaId) {
-      const mid = parseInt(query.maquinaId);
-      if (isNaN(mid)) throw new BadRequestException('maquinaId inválido');
-      where.idMaquina = mid;
-    }
-    if (query.serial) {
-      where.OR = [
-        { serialDispositivo: { contains: query.serial, mode: 'insensitive' } },
-        { serialMaquina: { contains: query.serial, mode: 'insensitive' } },
-      ];
-    }
-    if (query.fechaDesde) {
-      const d = new Date(query.fechaDesde);
-      if (!isNaN(d.getTime())) where.fechaCambio = { ...(where.fechaCambio ?? {}), gte: d };
-    }
-    if (query.fechaHasta) {
-      const d = new Date(query.fechaHasta);
-      if (!isNaN(d.getTime())) where.fechaCambio = { ...(where.fechaCambio ?? {}), lte: d };
-    }
-    const data = await this.prisma.historialMediosPago.findMany({
-      where,
-      include: { usuario: { select: { idUsuario: true, nombreCompleto: true, usuarioLogin: true } } },
-      orderBy: { fechaCambio: 'desc' },
-    });
-    return data;
   }
 }

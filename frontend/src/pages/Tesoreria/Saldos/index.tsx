@@ -63,7 +63,7 @@ const Saldos = () => {
     try {
       const [saldosRes, maquinasRes] = await Promise.all([
         apiService.get('/tesoreria/saldos-digitales'),
-        apiService.get('/maquinas'),
+        apiService.get('/maquinas?take=2000'),
       ])
 
       const saldosList: any[] = Array.isArray(saldosRes) ? saldosRes : []

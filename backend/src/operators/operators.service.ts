@@ -2,6 +2,7 @@ import { Injectable, NotFoundException, ConflictException, BadRequestException }
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateOperadorDto, UpdateOperadorDto, QueryOperadorDto } from './dto/operador.dto';
 import * as bcrypt from 'bcrypt';
+import { paginar } from '../common/paginacion';
 
 function firstNonEmpty(...vals: any[]): any {
   for (const v of vals) {
@@ -47,8 +48,7 @@ export class OperatorsService {
   constructor(private prisma: PrismaService) {}
 
   async findAll(query: QueryOperadorDto) {
-    const skip = query.skip ? parseInt(query.skip) : 0;
-    const take = query.take ? parseInt(query.take) : 50;
+    const { skip, take } = paginar(query);
     const where: any = {};
     if (query.search) {
       where.nombreCompleto = { contains: query.search, mode: 'insensitive' };

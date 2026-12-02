@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateProveedorDto, UpdateProveedorDto, QueryProveedorDto } from './dto/proveedor.dto';
+import { paginar } from '../common/paginacion';
 
 const firstNonEmpty = (...vals: any[]): any => {
   for (const v of vals) if (v !== undefined && v !== null && v !== '') return v;
@@ -44,8 +45,7 @@ export class ProvidersService {
   constructor(private prisma: PrismaService) {}
 
   async findAll(query: QueryProveedorDto) {
-    const skip = query.skip ? parseInt(query.skip) : 0;
-    const take = query.take ? parseInt(query.take) : 50;
+    const { skip, take } = paginar(query);
     const where: any = {};
     if (query.search) {
       where.OR = [

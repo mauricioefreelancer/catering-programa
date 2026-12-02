@@ -21,12 +21,6 @@ export class ClientsController {
     return this.clientsService.findOne(+id);
   }
 
-  @Get(':id/matriz-precios')
-  @Permissions('clientes', 'ver')
-  getMatrizPrecios(@Param('id') id: string) {
-    return this.clientsService.getMatrizPrecios(+id);
-  }
-
   @Post()
   @Permissions('clientes', 'crear')
   create(@Body() dto: CreateClienteDto) {

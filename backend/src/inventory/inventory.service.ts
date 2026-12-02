@@ -4,14 +4,15 @@ import { CreateIngresoDto, QueryIngresoDto } from './dto/inventory.dto';
 import { Prisma } from '@prisma/client';
 import { bloquearCostos, recalcularPorMateriasPrimas } from '../common/costo-receta';
 import { rangoColombia } from '../common/fecha-colombia';
+import { paginar } from '../common/paginacion';
+import { costoConIva } from '../common/iva';
 
 @Injectable()
 export class InventoryService {
   constructor(private prisma: PrismaService) {}
 
   async findAll(query: QueryIngresoDto) {
-    const skip = query.skip ? parseInt(query.skip) : 0;
-    const take = query.take ? parseInt(query.take) : 50;
+    const { skip, take } = paginar(query);
     const where: any = {};
     if (query.idProveedor) where.idProveedor = parseInt(query.idProveedor);
     const { desde, hasta } = rangoColombia(query.fechaDesde, query.fechaHasta);
@@ -97,7 +98,7 @@ export class InventoryService {
           data: {
             stockActual: { increment: cantidades.get(id)! },
             costoBase: costo,
-            costoTotal: costo.mul(producto.porcentajeImp.div(100).plus(1)),
+            costoTotal: costoConIva(costo, producto.porcentajeImp),
           },
         });
       }

@@ -70,9 +70,9 @@ const Precios = () => {
     setFetching(true)
     try {
       const [preciosRes, clientesRes, productosRes] = await Promise.all([
-        apiService.get<any>('/precios-cliente'),
-        apiService.get<any>('/clientes'),
-        apiService.get<any>('/productos'),
+        apiService.get<any>('/precios-cliente?take=5000'),
+        apiService.get<any>('/clientes?take=2000'),
+        apiService.get<any>('/productos?take=2000'),
       ])
 
       const preciosData = preciosRes?.data ?? preciosRes ?? []

@@ -220,8 +220,9 @@ const PanelProductosStock = () => {
   const cargar = useCallback(async () => {
     setLoading(true)
     try {
-      const res: any = await apiService.get('/productos?limit=2000&take=2000')
-      const lista = Array.isArray(res) ? res : (res?.data || [])
+      const res: any = await apiService.get('/productos?take=2000')
+      // Los productos terminados de café no manejan stock: no van en esta lista.
+      const lista = (Array.isArray(res) ? res : (res?.data || [])).filter((p: any) => (p.tipoProducto ?? p.tipo) !== 'DOSIFICADO')
       const norm = lista.map((p: any) => ({
         id: p.idProducto ?? p.id,
         nombre: p.nombreProducto ?? p.nombre ?? '—',

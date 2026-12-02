@@ -236,7 +236,7 @@ const Despachos = () => {
       if (!silent) setCargando(true)
       const [pendientesRes, productosRes, agrupados] = await Promise.all([
         apiService.get<any[]>('/despachos/pendientes'),
-        apiService.get<any[] | { data: any[] }>('/productos?limit=1000').catch(() => [] as any[]),
+        apiService.get<any[] | { data: any[] }>('/productos?take=2000').catch(() => [] as any[]),
         apiService.get<PendienteAgrupado[]>('/despachos/pendientes-por-despachar'),
       ])
       setPendientesAgrupados(agrupados)

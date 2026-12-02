@@ -1,12 +1,13 @@
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
-import { CreateProductoDto, UpdateProductoDto, CreateRecetaDto, QueryProductoDto } from './dto/producto.dto';
+import { CreateProductoDto, UpdateProductoDto, QueryProductoDto } from './dto/producto.dto';
 import { Prisma } from '@prisma/client';
 import { bloquearCostos, recalcularPorMateriasPrimas, recalcularReceta } from '../common/costo-receta';
 import { esCategoriaInsumo, nombreCategoria, tipoCafeDeCategoria, unidadCategoria } from '../common/receta-cafe';
+import { paginar } from '../common/paginacion';
+import { costoConIva } from '../common/iva';
 
 const SIN_EMPAQUE = { categoriaInsumo: null, tipoCafe: null, unidadCompra: 'Unidad', unidadConsumo: 'Unidad', equivalencia: 1 };
-const RECETAS_EN_ESTANDAR = 'Las recetas se configuran en Productos → Recetas estándar (por categoría de insumo)';
 
 const TIPOS_VALIDOS = ['ESTANDAR', 'MATERIA_PRIMA', 'DOSIFICADO'] as const;
 
@@ -73,8 +74,7 @@ export class ProductsService {
   constructor(private prisma: PrismaService) {}
 
   async findAll(query: QueryProductoDto) {
-    const skip = query.skip ? parseInt(query.skip) : 0;
-    const take = query.take ? parseInt(query.take) : 50;
+    const { skip, take } = paginar(query);
     const where: any = {};
     if (query.search) {
       where.OR = [
@@ -110,16 +110,6 @@ export class ProductsService {
     return p;
   }
 
-  async stockCritico() {
-    return this.prisma.productos.findMany({
-      where: {
-        estado: true,
-        stockActual: { lte: this.prisma.productos.fields.stockMin as any },
-      },
-      orderBy: { stockActual: 'asc' },
-    });
-  }
-
   async create(dto: CreateProductoDto) {
     const data = normalizeProductoInput(dto);
     data.tipoProducto = data.tipoProducto ?? 'ESTANDAR';
@@ -135,7 +125,7 @@ export class ProductsService {
     data.equivalencia = data.equivalencia ?? 1;
     data.costoBase = data.costoBase ?? 0;
     data.porcentajeImp = data.porcentajeImp ?? 0;
-    data.costoTotal = data.costoTotal ?? (data.costoBase ? (data.costoBase * (1 + (data.porcentajeImp || 0) / 100)) : 0);
+    data.costoTotal = data.costoTotal ?? (data.costoBase ? Number(costoConIva(data.costoBase, data.porcentajeImp)) : 0);
     data.stockMin = data.stockMin ?? 0;
     data.stockMax = data.stockMax ?? 0;
     data.stockActual = data.stockActual ?? 0;
@@ -216,21 +206,6 @@ export class ProductsService {
       }
       return eliminado;
     });
-  }
-
-  async addReceta(_idProducto: number, _dto: CreateRecetaDto): Promise<never> {
-    throw new BadRequestException(RECETAS_EN_ESTANDAR);
-  }
-
-  async syncReceta(
-    _idProducto: number,
-    _items: Array<{ idMatPrima: number; cantidadDosis: number; unidadDosis?: string }>,
-  ): Promise<never> {
-    throw new BadRequestException(RECETAS_EN_ESTANDAR);
-  }
-
-  async removeReceta(_idProducto: number, _idReceta: number): Promise<never> {
-    throw new BadRequestException(RECETAS_EN_ESTANDAR);
   }
 }
 

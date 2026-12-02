@@ -1,6 +1,7 @@
 import { Module, MiddlewareConsumer, NestModule, RequestMethod } from '@nestjs/common';
 import { ThrottlerModule, ThrottlerGuard } from '@nestjs/throttler';
-import { APP_GUARD } from '@nestjs/core';
+import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
+import { SinContrasenasInterceptor } from './common/sin-contrasenas.interceptor';
 import { ConfigModule } from '@nestjs/config';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
@@ -54,6 +55,8 @@ import { RecetasCafeModule } from './recetas-cafe/recetas-cafe.module';
       provide: APP_GUARD,
       useClass: ThrottlerGuard,
     },
+    // Ninguna respuesta puede incluir el hash de contraseña de un usuario.
+    { provide: APP_INTERCEPTOR, useClass: SinContrasenasInterceptor },
     // Hace cumplir los @Permissions(modulo, accion) de cada ruta.
     {
       provide: APP_GUARD,

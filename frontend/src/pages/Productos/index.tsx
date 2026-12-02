@@ -379,6 +379,7 @@ const Productos = () => {
       dataIndex: 'stock_actual',
       key: 'stock_actual',
       render: (v: number, r: Producto) => {
+        if (r.tipo === 'DOSIFICADO') return <span style={{ color: '#bbb' }}>No maneja stock</span>
         const isMin = v <= r.stock_min
         return <Tag color={isMin ? 'red' : 'green'}>{isMin ? '⚠ ' : ''}{v} / Min {r.stock_min}</Tag>
       },

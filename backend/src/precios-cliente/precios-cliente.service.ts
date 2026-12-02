@@ -2,14 +2,14 @@ import { Injectable, NotFoundException, BadRequestException } from '@nestjs/comm
 import { PrismaService } from '../prisma/prisma.service';
 import { CreatePrecioClienteDto, UpdatePrecioClienteDto, AumentoIpcDto, QueryPrecioDto } from './dto/precios-cliente.dto';
 import { Prisma } from '@prisma/client';
+import { paginar } from '../common/paginacion';
 
 @Injectable()
 export class PreciosClienteService {
   constructor(private prisma: PrismaService) {}
 
   async findAll(query: QueryPrecioDto) {
-    const skip = query.skip ? parseInt(query.skip) : 0;
-    const take = query.take ? parseInt(query.take) : 50;
+    const { skip, take } = paginar(query);
     const where: any = {};
     if (query.idCliente) where.idCliente = parseInt(query.idCliente);
     if (query.idProducto) where.idProducto = parseInt(query.idProducto);

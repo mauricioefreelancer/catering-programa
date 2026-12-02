@@ -244,9 +244,9 @@ const Maquinas = () => {
     setFetching(true)
     try {
       const [maquinasRes, clientesRes, operadoresRes, productosRes] = await Promise.all([
-        apiService.get('/maquinas?include=cliente,operador'),
-        apiService.get('/clientes'),
-        apiService.get('/operadores'),
+        apiService.get('/maquinas?take=2000'),
+        apiService.get('/clientes?take=2000'),
+        apiService.get('/operadores?take=2000'),
         apiService.get('/productos?limit=2000&take=2000'),
       ])
 

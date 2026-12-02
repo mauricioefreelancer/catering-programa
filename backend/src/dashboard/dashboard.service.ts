@@ -158,7 +158,8 @@ export class DashboardService {
     const [stockCritico, totalStock, ingresosBodegaMes, despachosMes, pedidosPendientes, proveedoresActivos] =
       await Promise.all([
         this.prisma.productos.count({
-          where: { estado: true, AND: [{ stockActual: { lte: this.prisma.productos.fields.stockMin as any } }] },
+          // Los productos terminados de café no manejan stock: no cuentan como críticos.
+          where: { estado: true, tipoProducto: { not: 'DOSIFICADO' }, AND: [{ stockActual: { lte: this.prisma.productos.fields.stockMin as any } }] },
         }),
         this.prisma.productos.aggregate({
           _sum: { stockActual: true },
@@ -189,7 +190,7 @@ export class DashboardService {
     const stockPorProducto = await this.prisma.$queryRaw<any[]>`
       SELECT "Nombre_Producto" as nombre, "Stock_Actual" as stock, "Stock_Min" as minimo, "Stock_Max" as maximo
       FROM public."PRODUCTOS"
-      WHERE "Estado" = TRUE
+      WHERE "Estado" = TRUE AND "Tipo_Producto" <> 'DOSIFICADO'
       ORDER BY "Stock_Actual" ASC
       LIMIT 20
     `;

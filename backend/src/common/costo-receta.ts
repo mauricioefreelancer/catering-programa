@@ -1,6 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { costoRecetaEstandar } from './receta-cafe';
+import { costoConIva } from './iva';
 
 export async function bloquearCostos(tx: Prisma.TransactionClient) {
   // Serializa cambios de compras y recetas para evitar recálculos con bases distintas.
@@ -42,7 +43,7 @@ export async function recalcularReceta(tx: Prisma.TransactionClient, idProdTerm:
   const producto = await tx.productos.findUniqueOrThrow({ where: { idProducto: idProdTerm }, select: { porcentajeImp: true } });
   await tx.productos.update({
     where: { idProducto: idProdTerm },
-    data: { costoBase: costo, costoTotal: costo.mul(producto.porcentajeImp.div(100).plus(1)).toDecimalPlaces(2) },
+    data: { costoBase: costo, costoTotal: costoConIva(costo, producto.porcentajeImp) },
   });
 }
 

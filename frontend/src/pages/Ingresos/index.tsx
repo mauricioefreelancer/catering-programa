@@ -79,7 +79,7 @@ const Ingresos = () => {
     setFetching(true)
     try {
       const [proveedoresRes, productosRes] = await Promise.all([
-        apiService.get('/proveedores'),
+        apiService.get('/proveedores?take=2000'),
         apiService.get('/productos?limit=2000&take=2000'),
       ])
 

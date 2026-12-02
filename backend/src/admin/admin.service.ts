@@ -2,6 +2,7 @@ import { Injectable, NotFoundException, ConflictException, ForbiddenException, B
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateRolDto, UpdateRolDto, CreateUsuarioDto, UpdateUsuarioDto, QueryAdminDto } from './dto/admin.dto';
 import * as bcrypt from 'bcrypt';
+import { paginar } from '../common/paginacion';
 
 const PROTECTED_TABLES = ['AUDITORIA_LOG'];
 
@@ -50,8 +51,7 @@ export class AdminService {
   }
 
   async findAllRoles(query: QueryAdminDto) {
-    const skip = query.skip ? parseInt(query.skip) : 0;
-    const take = query.take ? parseInt(query.take) : 50;
+    const { skip, take } = paginar(query);
     const where: any = {};
     if (query.search) where.nombreRol = { contains: query.search, mode: 'insensitive' };
     const [data, total] = await Promise.all([
@@ -84,8 +84,7 @@ export class AdminService {
   }
 
   async findAllUsuarios(query: QueryAdminDto) {
-    const skip = query.skip ? parseInt(query.skip) : 0;
-    const take = query.take ? parseInt(query.take) : 50;
+    const { skip, take } = paginar(query);
     const where: any = {};
     if (query.search) {
       where.OR = [

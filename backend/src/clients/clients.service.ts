@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateClienteDto, UpdateClienteDto, QueryClienteDto } from './dto/cliente.dto';
+import { paginar } from '../common/paginacion';
 
 const firstNonEmpty = (...vals: any[]): any => {
   for (const v of vals) if (v !== undefined && v !== null && v !== '') return v;
@@ -78,8 +79,7 @@ export class ClientsService {
   constructor(private prisma: PrismaService) {}
 
   async findAll(query: QueryClienteDto) {
-    const skip = query.skip ? parseInt(query.skip) : 0;
-    const take = query.take ? parseInt(query.take) : 50;
+    const { skip, take } = paginar(query);
     const where: any = {};
     if (query.search) {
       where.OR = [
@@ -107,14 +107,6 @@ export class ClientsService {
     return cliente;
   }
 
-  async getMatrizPrecios(id: number) {
-    await this.findOne(id);
-    return this.prisma.preciosCliente.findMany({
-      where: { idCliente: id },
-      include: { producto: true },
-      orderBy: { fechaCreacion: 'desc' },
-    });
-  }
 
   async create(dto: CreateClienteDto) {
     const data = normalizeClienteInput(dto, false);

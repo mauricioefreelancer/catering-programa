@@ -39,7 +39,7 @@ const HomeMobile = () => {
       try {
         setLoading(true)
         const [maquinasRaw, operadoresRaw] = await Promise.all([
-          apiService.get<any[]>('/maquinas?limit=100').catch(() => []),
+          apiService.get<any[]>('/maquinas?soloMias=true').catch(() => []),
           apiService.get<any[]>('/operadores').catch(() => []),
         ])
         const maqList = Array.isArray(maquinasRaw) ? maquinasRaw : (maquinasRaw?.data ?? [])
