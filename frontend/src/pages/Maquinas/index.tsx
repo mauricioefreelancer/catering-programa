@@ -51,7 +51,13 @@ interface BotonNRQ {
   precio_venta_cliente?: number
   lecturaInicial?: number
   porcentajeCliente?: number
+  varianteCafe?: string | null
 }
+
+const CAFES = [
+  { value: 'GRANO', label: '☕ Café en grano', categoria: 'CAFE_GRANO' },
+  { value: 'SOLUBLE', label: '☕ Café soluble', categoria: 'CAFE_SOLUBLE' },
+]
 
 interface MediosPago {
   efectivo: boolean
@@ -377,6 +383,7 @@ const Maquinas = () => {
           precio_venta_cliente: b.precioVentaCliente,
           lecturaInicial: Number(b.lecturaInicial ?? 0),
           porcentajeCliente: Number(b.porcentajeCliente ?? 0),
+          varianteCafe: b.varianteCafe ?? null,
         })),
       )
       if (m.tipo === 'CAFE') {
@@ -586,6 +593,7 @@ const Maquinas = () => {
       productoId: undefined,
       lecturaInicial: 0,
       porcentajeCliente: 0,
+      varianteCafe: undefined,
     })
     setOpenBtnModal(true)
   }
@@ -598,6 +606,7 @@ const Maquinas = () => {
       productoId: b.productoId,
       lecturaInicial: b.lecturaInicial ?? 0,
       porcentajeCliente: b.porcentajeCliente ?? 0,
+      varianteCafe: b.varianteCafe ?? cafeSugerido(b.productoId),
     })
     setOpenBtnModal(true)
   }
@@ -624,6 +633,7 @@ const Maquinas = () => {
           precio_venta_cliente: undefined,
           lecturaInicial: values.lecturaInicial,
           porcentajeCliente: values.porcentajeCliente ?? 0,
+          varianteCafe: llevaCafe(values.productoId) ? values.varianteCafe : undefined,
         }
         ns = [...botones, nuevo]
         message.success(`Botón ${nuevo.boton} agregado`)
@@ -637,6 +647,7 @@ const Maquinas = () => {
           precio_venta_cliente: ns[editBtnIdx]?.precio_venta_cliente,
           lecturaInicial: values.lecturaInicial,
           porcentajeCliente: values.porcentajeCliente ?? 0,
+          varianteCafe: llevaCafe(values.productoId) ? values.varianteCafe : undefined,
         }
         message.success(`Botón ${ns[editBtnIdx].boton} actualizado`)
       }
@@ -712,6 +723,23 @@ const Maquinas = () => {
     }),
     [productos],
   )
+
+  // ---- Tipo de café del botón ----
+  const categoriaDe = (idProducto?: number) =>
+    productos.find((p: any) => (p.idProducto ?? p.id) === idProducto)?.categoriaInsumo as string | undefined
+  // Cafés que la máquina tiene en sus insumos (tolvas).
+  const cafesMaquina = CAFES.filter((c) => espirales.some((e) => categoriaDe(e.productoId) === c.categoria))
+  // Variantes de café que tiene la receta del producto terminado (vacío si la bebida no lleva café).
+  const variantesDe = (idProducto?: number): string[] =>
+    (productosDosificados.find((p: any) => (p.idProducto ?? p.id) === idProducto)?.variantesCafe ?? []) as string[]
+  const opcionesCafe = (idProducto?: number) => CAFES.filter((c) => variantesDe(idProducto).includes(c.value) && cafesMaquina.some((m) => m.value === c.value))
+  const llevaCafe = (idProducto?: number) => CAFES.some((c) => variantesDe(idProducto).includes(c.value))
+  // Por defecto: el único café que tiene la máquina, o grano si tiene los dos.
+  const cafeSugerido = (idProducto?: number): string | undefined => {
+    const op = opcionesCafe(idProducto)
+    return op.length ? (op.find((c) => c.value === 'GRANO') ?? op[0]).value : undefined
+  }
+  const productoBoton = Form.useWatch('productoId', formBtn) as number | undefined
 
   const nombreProveedorProducto = (p: any) => {
     if (!p) return ''
@@ -1101,7 +1129,7 @@ const Maquinas = () => {
                 ? [
                     {
                       key: 'NRQ',
-                    label: `🔘 ${permRecetas.ver ? 'Botones y recetas' : 'Botones (café)'} ${totalBotones > 0 ? `· ${totalBotones}` : ''}`,
+                    label: `🔘 Botones y recetas ${totalBotones > 0 ? `· ${totalBotones}` : ''}`,
                     children: (
                       <>
                       <Card
@@ -1131,6 +1159,12 @@ const Maquinas = () => {
                               title: 'Producto Dosificado',
                               dataIndex: 'productoNombre',
                               render: (v: string) => v ? <span>{v}</span> : <Tag color="default">Sin asignar</Tag>,
+                            },
+                            {
+                              title: 'Café',
+                              dataIndex: 'varianteCafe',
+                              width: 110,
+                              render: (v: string | null) => v === 'GRANO' ? <Tag color="orange">En grano</Tag> : v === 'SOLUBLE' ? <Tag color="volcano">Soluble</Tag> : <span style={{ color: '#999' }}>—</span>,
                             },
                             {
                               title: 'Precio Venta',
@@ -1164,12 +1198,12 @@ const Maquinas = () => {
                           ]}
                         />
                       </Card>
-                      {!editing && permRecetas.ver && (
+                      {!editing && (
                         <Alert style={{ marginTop: 12 }} type="info" showIcon
                           message="La receta de cada botón se arma sola al guardar la máquina"
                           description="Primero agrega los insumos (tolvas) y los botones. Al guardar, cada botón copia la receta estándar con solo los insumos de esta máquina; después podrás ajustarla aquí." />
                       )}
-                      {editing && permRecetas.ver && <CafeteraRecetas idMaquina={editing.id} version={recetasVersion} puedeEditar={permRecetas.editar} />}
+                      {editing && <CafeteraRecetas idMaquina={editing.id} version={recetasVersion} puedeEditar={perm.editar} puedeVerEstandar={permRecetas.ver} />}
                       </>
                     ),
                   },
@@ -1330,6 +1364,7 @@ const Maquinas = () => {
                 showSearch
                 placeholder="Seleccione el producto DOSIFICADO para este botón"
                 optionFilterProp="label"
+                onChange={(id: number) => formBtn.setFieldsValue({ varianteCafe: cafeSugerido(id) })}
               >
                 {productosDosificados.map((p: any) => {
                 const prov = nombreProveedorProducto(p)
@@ -1343,6 +1378,26 @@ const Maquinas = () => {
               })}
               </Select>
             </Form.Item>
+            {llevaCafe(productoBoton) && (
+              <Form.Item
+                label="Tipo de café"
+                name="varianteCafe"
+                rules={[{ required: true, message: 'Elige el tipo de café de este botón' }]}
+                extra={opcionesCafe(productoBoton).length === 0
+                  ? 'Esta máquina aún no tiene café en sus insumos. Agrega el café (en grano o soluble) en Mapa de Insumos y vuelve a este botón.'
+                  : opcionesCafe(productoBoton).length === 1
+                    ? 'Es el único café que tiene esta máquina en sus insumos.'
+                    : 'La máquina tiene los dos cafés: elige con cuál se prepara este botón.'}
+              >
+                <Select placeholder="Seleccione el tipo de café" options={opcionesCafe(productoBoton).map((c) => ({ value: c.value, label: c.label }))}
+                  notFoundContent="Sin café en los insumos de la máquina" />
+              </Form.Item>
+            )}
+            {editBtnIdx !== null && llevaCafe(productoBoton) && botones[editBtnIdx]?.varianteCafe &&
+              botones[editBtnIdx].varianteCafe !== formBtn.getFieldValue('varianteCafe') && (
+              <Alert type="warning" showIcon style={{ marginBottom: 12 }}
+                message="Al cambiar el tipo de café, la receta de este botón se arma de nuevo con la receta estándar." />
+            )}
           </Form>
         </Spin>
       </Drawer>

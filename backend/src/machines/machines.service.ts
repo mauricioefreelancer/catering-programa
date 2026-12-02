@@ -1,7 +1,7 @@
 import { Injectable, NotFoundException, BadRequestException, ConflictException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { esVarianteCafe, VarianteCafe } from '../common/receta-cafe';
-import { reconstruirRecetaBoton } from '../recetas-cafe/receta-boton.db';
+import { categoriasMaquina, reconstruirRecetaBoton, variantesDisponibles } from '../recetas-cafe/receta-boton.db';
 import { RecetasCafeService } from '../recetas-cafe/recetas-cafe.service';
 import {
   CreateMaquinaDto, UpdateMaquinaDto, AsignarMaquinaDto,
@@ -327,6 +327,7 @@ export class MachinesService {
     if (await this.prisma.mapaCafeNrq.count({ where: { idMaquina: id, opcionBoton: { notIn: opciones }, lecturas: { some: {} } } })) {
       throw new ConflictException('No se pueden eliminar botones con lecturas históricas');
     }
+    const categoriasMaq = await categoriasMaquina(this.prisma as any, id);
     const previos = new Map((await this.prisma.mapaCafeNrq.findMany({
       where: { idMaquina: id }, include: { receta: { select: { idRecetaBoton: true } } },
     })).map(b => [b.opcionBoton, b]));
@@ -352,6 +353,16 @@ export class MachinesService {
       const variante = b.varianteCafe == null || b.varianteCafe === '' ? null : String(b.varianteCafe);
       if (variante != null && !esVarianteCafe(variante)) {
         throw new BadRequestException(`Variante de café inválida en el botón ${b.boton}`);
+      }
+      if (variante === 'GRANO' || variante === 'SOLUBLE') {
+        // El café del botón debe existir en los insumos de la máquina y en la receta estándar del producto.
+        const categoria = variante === 'GRANO' ? 'CAFE_GRANO' : 'CAFE_SOLUBLE';
+        if (!categoriasMaq.has(categoria)) {
+          throw new BadRequestException(`El botón ${b.boton} usa café ${variante === 'GRANO' ? 'en grano' : 'soluble'}, pero la máquina no tiene ese café en sus insumos: agrégalo primero`);
+        }
+      }
+      if (variante != null && !(await variantesDisponibles(this.prisma as any, idProdTerm)).includes(variante)) {
+        throw new BadRequestException(`El producto del botón ${b.boton} no tiene receta en la variante ${variante}`);
       }
       const previo = previos.get(String(b.boton));
       const guardado = await this.prisma.mapaCafeNrq.upsert({

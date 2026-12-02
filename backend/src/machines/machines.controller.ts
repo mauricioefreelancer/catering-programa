@@ -46,7 +46,7 @@ export class MachinesController {
   @Patch(':id/mapa-nrq/:idMapa') @Permissions('maquinas', 'editar') updateMapaNRQ(@Param('id') id: string, @Param('idMapa') idMapa: string, @Body() dto: UpdateMapaNRQDto) { return this.srv.updateMapaNRQ(+id, +idMapa, dto); }
   @Delete(':id/mapa-nrq/:idMapa') @Permissions('maquinas', 'eliminar') removeMapaNRQ(@Param('id') id: string, @Param('idMapa') idMapa: string) { return this.srv.removeMapaNRQ(+id, +idMapa); }
 
-  @Get(':id/rendimiento') @Permissions('recetasCafe', 'ver') rendimiento(@Param('id') id: string) { return this.srv.rendimiento(+id); }
+  @Get(':id/rendimiento') @Permissions('maquinas', 'ver') rendimiento(@Param('id') id: string) { return this.srv.rendimiento(+id); }
 
   @Get('historial/medios-pago') @Permissions('maquinas', 'ver')
   historial(@Query() q: { maquinaId?: string; serial?: string; fechaDesde?: string; fechaHasta?: string }) {

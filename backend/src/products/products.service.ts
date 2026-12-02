@@ -93,7 +93,14 @@ export class ProductsService {
       }),
       this.prisma.productos.count({ where }),
     ]);
-    return { data, total, skip, take };
+    // Variantes de café de cada producto terminado (solo los nombres: la receta es de Recetas café).
+    const ids = data.filter(p => p.tipoProducto === 'DOSIFICADO').map(p => p.idProducto);
+    const variantes = ids.length ? await this.prisma.recetasEstandar.findMany({
+      where: { idProdTerm: { in: ids } }, select: { idProdTerm: true, varianteCafe: true }, distinct: ['idProdTerm', 'varianteCafe'],
+    }) : [];
+    const conVariantes = data.map(p => p.tipoProducto === 'DOSIFICADO'
+      ? { ...p, variantesCafe: variantes.filter(v => v.idProdTerm === p.idProducto).map(v => v.varianteCafe).sort() } : p);
+    return { data: conVariantes, total, skip, take };
   }
 
   async findOne(id: number) {

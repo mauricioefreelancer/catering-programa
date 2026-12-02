@@ -25,7 +25,7 @@ const pesos = (v: number | null | undefined) => (v == null ? '—' : `$ ${Math.r
 const num = (v: number) => v.toLocaleString('es-CO', { maximumFractionDigits: 2 })
 const error = (e: any, texto: string) => message.error(e?.response?.data?.message || texto)
 
-export default function CafeteraRecetas({ idMaquina, version, puedeEditar }: { idMaquina: number; version: number; puedeEditar: boolean }) {
+export default function CafeteraRecetas({ idMaquina, version, puedeEditar, puedeVerEstandar = false }: { idMaquina: number; version: number; puedeEditar: boolean; puedeVerEstandar?: boolean }) {
   const [vista, setVista] = useState<Vista | null>(null)
   const [control, setControl] = useState<Control | null>(null)
   const [cargando, setCargando] = useState(false)
@@ -226,7 +226,7 @@ export default function CafeteraRecetas({ idMaquina, version, puedeEditar }: { i
         )}
         <div style={{ marginTop: 8 }}>
           <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-            Azul: igual a la estándar · Naranja: ajustada en esta máquina · Rojo: insumo sin tolva. Las recetas estándar se editan en <Link to="/productos/recetas-cafe">Recetas café</Link>.
+            Azul: igual a la estándar · Naranja: ajustada en esta máquina · Rojo: insumo sin tolva.{puedeVerEstandar && <> Las recetas estándar se editan en <Link to="/productos/recetas-cafe">Recetas café</Link>.</>}
           </Typography.Text>
         </div>
       </Card>

@@ -205,6 +205,10 @@ export class RecetasCafeService {
         if (!disponibles.includes(variante)) {
           throw new BadRequestException('El producto no tiene receta estándar en esa variante');
         }
+        const categoria = variante === 'GRANO' ? 'CAFE_GRANO' : variante === 'SOLUBLE' ? 'CAFE_SOLUBLE' : null;
+        if (categoria && !(await categoriasMaquina(tx, idMaquina)).has(categoria)) {
+          throw new BadRequestException(`La máquina no tiene café ${variante === 'GRANO' ? 'en grano' : 'soluble'} en sus insumos: agrégalo primero`);
+        }
         return reconstruirRecetaBoton(tx, boton, variante);
       }
       const lineas = body.lineas.map(l => ({ categoria: String(l.categoria), cantidad: decimal(l.cantidad) }));

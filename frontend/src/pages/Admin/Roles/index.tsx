@@ -34,7 +34,7 @@ const MODULOS = [
   { key: 'pedidosOperador', label: '📋 Pedidos de operadores' },
   { key: 'despachos', label: '📤 Despachos' },
   { key: 'tesoreria', label: '💵 Tesorería' },
-  { key: 'recetasCafe', label: '☕ Recetas café (estándar y por máquina)' },
+  { key: 'recetasCafe', label: '☕ Recetas café (módulo general de recetas estándar)' },
   { key: 'admin', label: '⚙️ Administración' },
 ]
 
