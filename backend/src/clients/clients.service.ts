@@ -11,8 +11,9 @@ const firstNonEmpty = (...vals: any[]): any => {
 function normalizeClienteInput(dto: CreateClienteDto | UpdateClienteDto, isUpdate: boolean = false) {
   const nombres = firstNonEmpty(dto.nombres, dto.contacto, dto.contactoNombre);
   const apellidos = firstNonEmpty(dto.apellidos);
+  // Al actualizar, el nombre del contacto nunca reemplaza la razón social: solo al crear sirve de respaldo.
   const razonSocial = firstNonEmpty(dto.razonSocial, dto.razon_social,
-    (nombres ? [nombres, apellidos].filter(Boolean).join(' ') : undefined));
+    (!isUpdate && nombres ? [nombres, apellidos].filter(Boolean).join(' ') : undefined));
   const nit = firstNonEmpty(dto.nit, dto.NIT, dto.identificacion,
     (dto.tipo_identificacion && dto.identificacion ? `${dto.tipo_identificacion}-${dto.identificacion}` : undefined));
   const contactoNombre = firstNonEmpty(dto.contactoNombre, dto.contacto, dto.nombres);
