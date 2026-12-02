@@ -209,8 +209,8 @@ const Productos = () => {
         ...((editing?.tipo !== 'DOSIFICADO' ? values.tipo : 'DOSIFICADO') === 'MATERIA_PRIMA'
           ? { unidadCompra: values.unidad_compra, unidadConsumo: values.unidad_consumo, equivalencia: Number(values.equivalencia || 1) }
           : { unidadCompra: 'Unidad', unidadConsumo: 'Unidad', equivalencia: 1 }),
-        IVA: Number(values.iva || 0),
         ...(!esDosificado ? {
+          IVA: Number(values.iva || 0),
           costoBase: Number(values.costo_base || 0),
           costoTotal: Math.round(costoTotal * 100) / 100,
           stockActual: Number(values.stock_actual || 0),
@@ -360,7 +360,8 @@ const Productos = () => {
         )
       },
     },
-    { title: 'Costo Total + IVA', dataIndex: 'costo_total', key: 'costo_total', render: (v: number) => `$ ${v.toLocaleString('es-CO')}`, width: 160 },
+    { title: 'Costo Total + IVA', dataIndex: 'costo_total', key: 'costo_total', width: 160,
+      render: (v: number, r: Producto) => r.tipo === 'DOSIFICADO' ? <span style={{ color: '#bbb' }}>—</span> : `$ ${v.toLocaleString('es-CO')}` },
     {
       title: 'Stock Actual',
       dataIndex: 'stock_actual',
@@ -451,7 +452,7 @@ const Productos = () => {
               children: (
                 <>
                   {editing?.tipo === 'DOSIFICADO' ? (
-                    <Form.Item label="Clasificación del producto" extra="Producto terminado de cafetera (catálogo fijo). Aquí solo se edita nombre, IVA y estado; su receta se ajusta en Recetas café.">
+                    <Form.Item label="Clasificación del producto" extra="Producto terminado de cafetera (catálogo fijo). Aquí solo se edita nombre y estado; su receta se ajusta en Recetas café.">
                       <Tag color="orange">🟧 Producto terminado (dosificado)</Tag>
                     </Form.Item>
                   ) : (
@@ -528,9 +529,9 @@ const Productos = () => {
                     {tipoSel === 'MATERIA_PRIMA' && <Form.Item name="equivalencia" label={ETIQUETA_EQUIVALENCIA} rules={[{ required: true }]} extra={AYUDA_EQUIVALENCIA}>
                       <InputNumber style={{ width: '100%' }} min={1} />
                     </Form.Item>}
-                    <Form.Item name="iva" label="IVA (decimal)" rules={[{ required: true }]}>
+                    {tipoSel !== 'DOSIFICADO' && <Form.Item name="iva" label="IVA (decimal)" rules={[{ required: true }]}>
                       <InputNumber style={{ width: '100%' }} min={0} max={1} step={0.01} />
-                    </Form.Item>
+                    </Form.Item>}
                   </div>
                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
                     <Form.Item name="costo_base" label="Costo Base" rules={[{ required: true }]}>
