@@ -19,6 +19,7 @@ import {
   Checkbox,
   Switch,
   Modal,
+  Alert,
 } from 'antd'
 import { PlusOutlined, SearchOutlined, EditOutlined, DeleteOutlined, DesktopOutlined, ReloadOutlined, DownloadOutlined } from '@ant-design/icons'
 import ModalDrawer from '../../components/common/ModalDrawer'
@@ -216,6 +217,10 @@ const Maquinas = () => {
   const [search, setSearch] = useState('')
   const [open, setOpen] = useState(false)
   const [editing, setEditing] = useState<Maquina | null>(null)
+  // Tipo de máquina y de negociación que se está eligiendo en el formulario (también al crear una nueva):
+  // de ellos depende qué se pide (espirales o insumos, botones, lectura NRQ).
+  const [tipoSel, setTipoSel] = useState<string>('SNACK')
+  const [negSel, setNegSel] = useState<string>('NORMAL')
   const [loading, setLoading] = useState(false)
   const [espirales, setEspirales] = useState<Espiral[]>([])
   const [botones, setBotones] = useState<BotonNRQ[]>([])
@@ -313,10 +318,25 @@ const Maquinas = () => {
 
   const resetDrawer = () => {
     setEditing(null)
+    setTipoSel('SNACK')
+    setNegSel('NORMAL')
     setEspirales([])
     setBotones([])
     setRend(null)
     setOpen(false)
+  }
+
+  // Al cambiar de snacks a café (o al revés) en una máquina nueva, lo ya digitado no aplica al otro tipo.
+  const cambiarTipo = (nuevo: string) => {
+    const eraCafe = tipoSel === 'CAFE'
+    setTipoSel(nuevo)
+    if (!editing && (eraCafe !== (nuevo === 'CAFE')) && (espirales.length || botones.length)) {
+      setEspirales([])
+      setBotones([])
+      message.info(nuevo === 'CAFE'
+        ? 'Cambió a máquina de café: los espirales digitados se descartaron. Agrega los insumos y los botones.'
+        : 'Cambió el tipo de máquina: los insumos y botones digitados se descartaron.')
+    }
   }
 
   // Las recetas por botón se recargan al guardar insumos o botones.
@@ -326,6 +346,8 @@ const Maquinas = () => {
 
   const openEdit = async (m: Maquina) => {
     setEditing(m)
+    setTipoSel(m.tipo)
+    setNegSel(m.tipoNegociacion ?? 'NORMAL')
     setEspirales([])
     setBotones([])
     setRend(null)
@@ -371,6 +393,8 @@ const Maquinas = () => {
   }
   const openCreate = () => {
     setEditing(null)
+    setTipoSel('SNACK')
+    setNegSel('NORMAL')
     setEspirales([])
     setBotones([])
     setOpen(true)
@@ -486,7 +510,7 @@ const Maquinas = () => {
       const values = await formEsp.validateFields()
       const prod = productos.find((p) => (p.idProducto ?? p.id) === values.productoId)
       const prodName = prod?.nombreProducto ?? prod?.nombre
-      const esCafe = editing?.tipo === 'CAFE'
+      const esCafe = tipoSel === 'CAFE'
       // En café no se pide código de espiral; se genera internamente (I01, I02…) con un secuencial único
       const nextInsumo = (() => {
         let maxN = 0
@@ -551,7 +575,7 @@ const Maquinas = () => {
     const ns = [...espirales]
     const removed = ns.splice(idx, 1)[0]
     setEspirales(ns)
-    message.success(editing?.tipo === 'CAFE' ? 'Insumo quitado' : `Espiral ${removed.espiral} eliminada`)
+    message.success(tipoSel === 'CAFE' ? 'Insumo quitado' : `Espiral ${removed.espiral} eliminada`)
     if (editing?.id && editing.tipo === 'CAFE') {
       apiService.post(`/maquinas/${editing.id}/espirales`, { espirales: ns }).then(() => loadRendimiento(editing.id)).catch(() => {})
     }
@@ -871,7 +895,7 @@ const Maquinas = () => {
       >
         <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
           <Form.Item name="tipo" label="Tipo Máquina" rules={[{ required: true }]} initialValue="SNACK" style={{ flex: 1, minWidth: 0 }}>
-            <Select>
+            <Select onChange={cambiarTipo}>
               <Option value="SNACK">🥨 SNACK (Sólidos)</Option>
               <Option value="BEBIDA">🥤 BEBIDA (Líquidos)</Option>
               <Option value="COMBINADA">🧃 COMBINADA</Option>
@@ -885,7 +909,7 @@ const Maquinas = () => {
           )}
         </div>
         <Form.Item name="tipoNegociacion" label="Tipo de negociación" initialValue="NORMAL">
-          <Select options={[{ value: 'NORMAL', label: 'Normal' }, { value: 'ESPECIAL', label: 'Especial' }]} />
+          <Select onChange={(v: string) => setNegSel(v)} options={[{ value: 'NORMAL', label: 'Normal' }, { value: 'ESPECIAL', label: 'Especial' }]} />
         </Form.Item>
         <Form.Item noStyle shouldUpdate={(a: Partial<Maquina>, b: Partial<Maquina>) => a.tipoNegociacion !== b.tipoNegociacion}>
           {({ getFieldValue }: { getFieldValue: (field: string) => unknown }) => getFieldValue('tipoNegociacion') === 'ESPECIAL' && (
@@ -975,7 +999,7 @@ const Maquinas = () => {
             },
             ...[
               (() => {
-                const esCafe = editing?.tipo === 'CAFE'
+                const esCafe = tipoSel === 'CAFE'
                 return {
                   key: 'MAPA',
                   label: esCafe
@@ -1077,7 +1101,7 @@ const Maquinas = () => {
                   ),
                 }
               })(),
-              ...((editing?.tipo === 'CAFE' || editing?.tipo === 'COMBINADA')
+              ...((tipoSel === 'CAFE' || tipoSel === 'COMBINADA')
                 ? [
                     {
                       key: 'NRQ',
@@ -1144,6 +1168,11 @@ const Maquinas = () => {
                           ]}
                         />
                       </Card>
+                      {!editing && permRecetas.ver && (
+                        <Alert style={{ marginTop: 12 }} type="info" showIcon
+                          message="La receta de cada botón se arma sola al guardar la máquina"
+                          description="Primero agrega los insumos (tolvas) y los botones. Al guardar, cada botón copia la receta estándar con solo los insumos de esta máquina; después podrás ajustarla aquí." />
+                      )}
                       {editing && permRecetas.ver && <CafeteraRecetas idMaquina={editing.id} version={recetasVersion} puedeEditar={permRecetas.editar} />}
                       </>
                     ),
@@ -1157,7 +1186,7 @@ const Maquinas = () => {
 
       <Drawer
         title={(() => {
-          const esCafe = editing?.tipo === 'CAFE'
+          const esCafe = tipoSel === 'CAFE'
           return editEspIdx === null
             ? (esCafe ? 'Agregar Insumo' : 'Agregar Espiral')
             : `Editar ${esCafe ? 'Insumo' : `Espiral ${editEspIdx !== null && espirales[editEspIdx] ? espirales[editEspIdx].espiral : ''}`}`
@@ -1177,7 +1206,7 @@ const Maquinas = () => {
       >
         <Spin spinning={false}>
           <Form form={formEsp} layout="vertical" requiredMark={false} style={{ maxWidth: '100%' }} preserve>
-            {editing?.tipo !== 'CAFE' && (
+            {tipoSel !== 'CAFE' && (
               <Form.Item
                 label="Código Espiral"
                 name="espiral"
@@ -1195,19 +1224,19 @@ const Maquinas = () => {
                 />
               </Form.Item>
             )}
-            <Form.Item label={editing?.tipo === 'CAFE' ? 'Insumo (Producto Materia Prima)' : 'Producto Asignado'} name="productoId">
+            <Form.Item label={tipoSel === 'CAFE' ? 'Insumo (Producto Materia Prima)' : 'Producto Asignado'} name="productoId">
               <Select
                 allowClear
                 showSearch
-                placeholder={editing?.tipo === 'CAFE' ? 'Seleccione el insumo para esta máquina' : 'Seleccione el producto para esta espiral'}
+                placeholder={tipoSel === 'CAFE' ? 'Seleccione el insumo para esta máquina' : 'Seleccione el producto para esta espiral'}
                 optionFilterProp="label"
               >
                 {productos.filter((p: any) => {
                   // Cafetera: solo materia prima con categoría. Snacks: productos estándar. Combinada: ambos.
                   const t = String(p?.tipoProducto ?? '').toUpperCase()
                   if (t === 'DOSIFICADO') return false
-                  if (editing?.tipo === 'CAFE') return t === 'MATERIA_PRIMA' && !!p.categoriaInsumo
-                  if (editing?.tipo === 'COMBINADA') return t === 'ESTANDAR' || (t === 'MATERIA_PRIMA' && !!p.categoriaInsumo)
+                  if (tipoSel === 'CAFE') return t === 'MATERIA_PRIMA' && !!p.categoriaInsumo
+                  if (tipoSel === 'COMBINADA') return t === 'ESTANDAR' || (t === 'MATERIA_PRIMA' && !!p.categoriaInsumo)
                   return t === 'ESTANDAR'
                 }).map((p: any) => {
                   const prov = nombreProveedorProducto(p)
@@ -1236,7 +1265,7 @@ const Maquinas = () => {
                 name="cantidad_actual"
                 rules={[{ required: true }]}
                 initialValue={0}
-                extra={editing?.tipo === 'CAFE' ? 'Stock actual del insumo en la tolva de la máquina.' : 'Stock actual del producto en la espiral.'}
+                extra={tipoSel === 'CAFE' ? 'Stock actual del insumo en la tolva de la máquina.' : 'Stock actual del producto en la espiral.'}
               >
                 <InputNumber min={0} style={{ width: '100%' }} />
               </Form.Item>
@@ -1268,7 +1297,7 @@ const Maquinas = () => {
             <Form.Item name="porcentajeCliente" label="Porcentaje a cargo del cliente">
               <PorcentajeCliente />
             </Form.Item>
-            {editing?.tipoNegociacion === 'ESPECIAL' && <Form.Item label="Lectura inicial NRQ del espiral" name="lecturaInicial"
+            {negSel === 'ESPECIAL' && <Form.Item label="Lectura inicial NRQ del espiral" name="lecturaInicial"
               rules={[{ type: 'integer', min: 0, max: Number.MAX_SAFE_INTEGER }]}
               extra="Solo se usa si el espiral todavía no tiene una lectura registrada.">
               <InputNumber min={0} max={Number.MAX_SAFE_INTEGER} precision={0} />
@@ -1304,7 +1333,7 @@ const Maquinas = () => {
                 allowClear
                 showSearch
                 placeholder="Seleccione el producto DOSIFICADO para este botón"
-                filterOption={(input, option: any) => String(option?.children ?? '').toLowerCase().includes(input.toLowerCase())}
+                optionFilterProp="label"
               >
                 {productosDosificados.map((p: any) => {
                 const prov = nombreProveedorProducto(p)
