@@ -1,7 +1,7 @@
 import { Injectable, NotFoundException, BadRequestException, ConflictException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { esVarianteCafe, VarianteCafe } from '../common/receta-cafe';
-import { categoriasMaquina, reconstruirRecetaBoton, variantesDisponibles } from '../recetas-cafe/receta-boton.db';
+import { categoriasMaquina, completarRecetasBotones, reconstruirRecetaBoton, variantesDisponibles } from '../recetas-cafe/receta-boton.db';
 import { RecetasCafeService } from '../recetas-cafe/recetas-cafe.service';
 import {
   CreateMaquinaDto, UpdateMaquinaDto, AsignarMaquinaDto,
@@ -196,11 +196,14 @@ export class MachinesService {
   async addMapaMP(id: number, dto: CreateMapaMPDto) {
     const maq = await this.findOne(id);
     await this.validarProductoTolva(maq.tipo, dto.espiralCodigo, dto.idProducto);
-    return this.prisma.mapaMateriaPrima.create({
+    const categoriasAntes = await categoriasMaquina(this.prisma as any, id);
+    const creada = await this.prisma.mapaMateriaPrima.create({
       data: { idMaquina: id, idProducto: dto.idProducto, espiralCodigo: dto.espiralCodigo,
         capacidadMax: dto.capacidadMax ?? 0, lecturaInicial: dto.lecturaInicial,
         ...porcentajeEspiral(dto.porcentajeCliente, dto.precioCero) },
     });
+    await this.completarRecetas(id, categoriasAntes);
+    return creada;
   }
 
   async updateMapaMP(id: number, idMapa: number, dto: UpdateMapaMPDto) {
@@ -278,6 +281,7 @@ export class MachinesService {
   // ============================================================
   async saveMapaEspirales(id: number, espirales: any[]) {
     const maquina = await this.findOne(id); // valida que la máquina exista
+    const categoriasAntes = await categoriasMaquina(this.prisma as any, id);
     if (!Array.isArray(espirales)) throw new BadRequestException('espirales debe ser un arreglo');
     const codigos = espirales.map((e) => String(e.espiral)).filter((c) => !!c);
     if (await this.prisma.mapaMateriaPrima.count({ where: { idMaquina: id, espiralCodigo: { notIn: codigos }, lecturasNrq: { some: {} } } })) {
@@ -316,6 +320,7 @@ export class MachinesService {
     await this.prisma.mapaMateriaPrima.deleteMany({
       where: { idMaquina: id, espiralCodigo: { notIn: codigos } },
     });
+    await this.completarRecetas(id, categoriasAntes);
     return this.getMapaMP(id);
   }
 
@@ -327,7 +332,6 @@ export class MachinesService {
     if (await this.prisma.mapaCafeNrq.count({ where: { idMaquina: id, opcionBoton: { notIn: opciones }, lecturas: { some: {} } } })) {
       throw new ConflictException('No se pueden eliminar botones con lecturas históricas');
     }
-    const categoriasMaq = await categoriasMaquina(this.prisma as any, id);
     const previos = new Map((await this.prisma.mapaCafeNrq.findMany({
       where: { idMaquina: id }, include: { receta: { select: { idRecetaBoton: true } } },
     })).map(b => [b.opcionBoton, b]));
@@ -354,13 +358,6 @@ export class MachinesService {
       if (variante != null && !esVarianteCafe(variante)) {
         throw new BadRequestException(`Variante de café inválida en el botón ${b.boton}`);
       }
-      if (variante === 'GRANO' || variante === 'SOLUBLE') {
-        // El café del botón debe existir en los insumos de la máquina y en la receta estándar del producto.
-        const categoria = variante === 'GRANO' ? 'CAFE_GRANO' : 'CAFE_SOLUBLE';
-        if (!categoriasMaq.has(categoria)) {
-          throw new BadRequestException(`El botón ${b.boton} usa café ${variante === 'GRANO' ? 'en grano' : 'soluble'}, pero la máquina no tiene ese café en sus insumos: agrégalo primero`);
-        }
-      }
       if (variante != null && !(await variantesDisponibles(this.prisma as any, idProdTerm)).includes(variante)) {
         throw new BadRequestException(`El producto del botón ${b.boton} no tiene receta en la variante ${variante}`);
       }
@@ -385,6 +382,14 @@ export class MachinesService {
       });
     }
     return this.getMapaNRQ(id);
+  }
+
+  /** Los botones reciben, con su dosis estándar, los insumos que la máquina acaba de agregar. */
+  private async completarRecetas(id: number, antes: Set<string>) {
+    await this.prisma.$transaction(async (tx) => {
+      const ahora = await categoriasMaquina(tx, id);
+      await completarRecetasBotones(tx, id, new Set([...ahora].filter((c) => !antes.has(c))));
+    });
   }
 
   /** Una cafetera solo lleva materia prima con categoría; una combinada, además, productos estándar. */

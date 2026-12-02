@@ -732,14 +732,18 @@ const Maquinas = () => {
   // Variantes de café que tiene la receta del producto terminado (vacío si la bebida no lleva café).
   const variantesDe = (idProducto?: number): string[] =>
     (productosDosificados.find((p: any) => (p.idProducto ?? p.id) === idProducto)?.variantesCafe ?? []) as string[]
-  const opcionesCafe = (idProducto?: number) => CAFES.filter((c) => variantesDe(idProducto).includes(c.value) && cafesMaquina.some((m) => m.value === c.value))
+  // Se puede elegir cualquier café que lleve la receta de la bebida, aunque a la máquina todavía le falte el insumo.
+  const opcionesCafe = (idProducto?: number) => CAFES.filter((c) => variantesDe(idProducto).includes(c.value))
+  const maquinaTieneCafe = (variante?: string) => cafesMaquina.some((c) => c.value === variante)
   const llevaCafe = (idProducto?: number) => CAFES.some((c) => variantesDe(idProducto).includes(c.value))
-  // Por defecto: el único café que tiene la máquina, o grano si tiene los dos.
+  // Por defecto: el único café que tiene la máquina en sus insumos, o grano si tiene los dos.
+  // Si la máquina aún no tiene café, no se preselecciona nada: hay que elegirlo.
   const cafeSugerido = (idProducto?: number): string | undefined => {
-    const op = opcionesCafe(idProducto)
+    const op = opcionesCafe(idProducto).filter((c) => maquinaTieneCafe(c.value))
     return op.length ? (op.find((c) => c.value === 'GRANO') ?? op[0]).value : undefined
   }
   const productoBoton = Form.useWatch('productoId', formBtn) as number | undefined
+  const varianteBoton = Form.useWatch('varianteCafe', formBtn) as string | undefined
 
   const nombreProveedorProducto = (p: any) => {
     if (!p) return ''
@@ -1164,7 +1168,12 @@ const Maquinas = () => {
                               title: 'Café',
                               dataIndex: 'varianteCafe',
                               width: 110,
-                              render: (v: string | null) => v === 'GRANO' ? <Tag color="orange">En grano</Tag> : v === 'SOLUBLE' ? <Tag color="volcano">Soluble</Tag> : <span style={{ color: '#999' }}>—</span>,
+                              render: (v: string | null) => v === 'GRANO' || v === 'SOLUBLE' ? (
+                                <Space direction="vertical" size={2}>
+                                  <Tag color={v === 'GRANO' ? 'orange' : 'volcano'} style={{ marginInlineEnd: 0 }}>{v === 'GRANO' ? 'En grano' : 'Soluble'}</Tag>
+                                  {!maquinaTieneCafe(v) && <Tag color="red" style={{ marginInlineEnd: 0 }}>Falta insumo</Tag>}
+                                </Space>
+                              ) : <span style={{ color: '#999' }}>—</span>,
                             },
                             {
                               title: 'Precio Venta',
@@ -1383,15 +1392,19 @@ const Maquinas = () => {
                 label="Tipo de café"
                 name="varianteCafe"
                 rules={[{ required: true, message: 'Elige el tipo de café de este botón' }]}
-                extra={opcionesCafe(productoBoton).length === 0
-                  ? 'Esta máquina aún no tiene café en sus insumos. Agrega el café (en grano o soluble) en Mapa de Insumos y vuelve a este botón.'
-                  : opcionesCafe(productoBoton).length === 1
-                    ? 'Es el único café que tiene esta máquina en sus insumos.'
+                extra={cafesMaquina.length === 0
+                  ? 'Elige el café con el que se prepara este botón. A esta máquina aún le falta asignar el insumo de café en Mapa de Insumos.'
+                  : cafesMaquina.length === 1
+                    ? 'La máquina solo tiene café ' + (cafesMaquina[0].value === 'GRANO' ? 'en grano' : 'soluble') + ' en sus insumos.'
                     : 'La máquina tiene los dos cafés: elige con cuál se prepara este botón.'}
               >
-                <Select placeholder="Seleccione el tipo de café" options={opcionesCafe(productoBoton).map((c) => ({ value: c.value, label: c.label }))}
-                  notFoundContent="Sin café en los insumos de la máquina" />
+                <Select placeholder="Seleccione el tipo de café" options={opcionesCafe(productoBoton).map((c) => ({ value: c.value, label: c.label }))} />
               </Form.Item>
+            )}
+            {llevaCafe(productoBoton) && varianteBoton && !maquinaTieneCafe(varianteBoton) && (
+              <Alert type="warning" showIcon style={{ marginBottom: 12 }}
+                message={`Falta asignar el insumo de café ${varianteBoton === 'GRANO' ? 'en grano' : 'soluble'}`}
+                description="Puedes guardar el botón. Agrega ese insumo en Mapa de Insumos y la receta del botón se completa sola con la dosis estándar." />
             )}
             {editBtnIdx !== null && llevaCafe(productoBoton) && botones[editBtnIdx]?.varianteCafe &&
               botones[editBtnIdx].varianteCafe !== formBtn.getFieldValue('varianteCafe') && (

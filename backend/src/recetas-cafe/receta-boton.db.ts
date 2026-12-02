@@ -43,6 +43,30 @@ export async function reconstruirRecetaBoton(
   return { variante: elegida, lineas: lineas.length, omitidas };
 }
 
+/**
+ * Cuando se agrega un insumo a la máquina, los botones cuya receta estándar lo lleva (y aún
+ * no lo tienen) lo reciben con la dosis estándar. Solo se completan los insumos NUEVOS:
+ * las líneas que el usuario quitó o ajustó a propósito no se tocan.
+ */
+export async function completarRecetasBotones(tx: Tx, idMaquina: number, nuevas: Set<string>) {
+  if (!nuevas.size) return;
+  const botones = await tx.mapaCafeNrq.findMany({
+    where: { idMaquina, varianteCafe: { not: null } }, include: { receta: true },
+  });
+  for (const b of botones) {
+    const estandar = await tx.recetasEstandar.findMany({
+      where: { idProdTerm: b.idProdTerm, varianteCafe: b.varianteCafe!, categoriaInsumo: { in: [...nuevas] } },
+    });
+    const tiene = new Set(b.receta.map(r => r.categoriaInsumo));
+    const faltan = estandar.filter(e => !tiene.has(e.categoriaInsumo));
+    if (faltan.length) {
+      await tx.recetaBoton.createMany({ data: faltan.map(e => ({
+        idMapaNrq: b.idMapaNrq, categoriaInsumo: e.categoriaInsumo, cantidadDosis: e.cantidadDosis, personalizada: false,
+      })) });
+    }
+  }
+}
+
 /** Contexto de auditoría para los triggers dentro de la transacción. */
 export async function contextoAuditoria(tx: Tx, idUsuario?: number | null) {
   await tx.$queryRaw`SELECT set_config('app.current_user_id', ${idUsuario ? String(idUsuario) : ''}, TRUE)`;
