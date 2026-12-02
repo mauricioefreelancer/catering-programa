@@ -3,13 +3,16 @@ import { esVarianteCafe, recetaParaBoton, VarianteCafe, varianteSugerida } from 
 
 type Tx = Prisma.TransactionClient;
 
-/** Categorías de insumo que tiene la máquina en sus tolvas. */
+/** Categorías de insumo de la máquina: las de sus tolvas, sin mezclador si la máquina no lo lleva. */
 export async function categoriasMaquina(tx: Tx, idMaquina: number) {
+  const maquina = await tx.maquinasYTiendas.findUnique({ where: { idMaquina }, select: { llevaMezclador: true } });
   const tolvas = await tx.mapaMateriaPrima.findMany({
     where: { idMaquina, producto: { tipoProducto: 'MATERIA_PRIMA', categoriaInsumo: { not: null } } },
     select: { producto: { select: { categoriaInsumo: true } } },
   });
-  return new Set(tolvas.map(t => t.producto.categoriaInsumo!));
+  const categorias = new Set(tolvas.map(t => t.producto.categoriaInsumo!));
+  if (maquina && !maquina.llevaMezclador) categorias.delete('MEZCLADOR');
+  return categorias;
 }
 
 export async function variantesDisponibles(tx: Tx, idProdTerm: number) {

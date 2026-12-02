@@ -10,6 +10,7 @@ type ProductoReceta = {
   idProducto: number
   nombreProducto: string
   costoBase: number
+  costoSinMezclador?: number
   estado: boolean
   recetas: Record<Variante, Record<string, number>>
 }
@@ -157,7 +158,10 @@ const RecetasEstandar = () => {
           {
             title: 'Costo estándar', key: 'costo', width: 100, align: 'right' as const,
             render: (_: unknown, p: ProductoReceta) => Object.keys(p.recetas[v] ?? {}).length
-              ? <span title="Calculado con la variante grano si existe">{pesos(p.costoBase)}</span>
+              ? <span title="Calculado con la variante grano si existe">{pesos(p.costoBase)}
+                {p.costoSinMezclador != null && p.costoSinMezclador !== p.costoBase && (
+                  <div style={{ fontSize: 11 }}><Typography.Text type="secondary" title="Costo en las máquinas que no llevan mezclador">Sin mezclador {pesos(p.costoSinMezclador)}</Typography.Text></div>
+                )}</span>
               : <Typography.Text type="secondary">Sin receta</Typography.Text>,
           },
           {

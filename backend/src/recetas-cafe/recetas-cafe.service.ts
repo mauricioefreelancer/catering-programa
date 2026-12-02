@@ -1,9 +1,9 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
-import { bloquearCostos, recalcularReceta } from '../common/costo-receta';
+import { bloquearCostos, costosPorCategoria, recalcularReceta } from '../common/costo-receta';
 import {
-  CATEGORIAS_INSUMO, errorReceta, esCategoriaInsumo, esPersonalizada, esVarianteCafe, nombreCategoria,
+  CATEGORIAS_INSUMO, costoRecetaEstandar, errorReceta, esCategoriaInsumo, esPersonalizada, esVarianteCafe, nombreCategoria,
   unidadCategoria, VARIANTES_CAFE, VarianteCafe,
 } from '../common/receta-cafe';
 import { rangoColombia } from '../common/fecha-colombia';
@@ -37,9 +37,14 @@ export class RecetasCafeService {
         recetasEstandar: { select: { varianteCafe: true, categoriaInsumo: true, cantidadDosis: true } },
       },
     });
+    const costos = await costosPorCategoria(this.prisma as any);
     return productos.map(({ recetasEstandar, ...p }) => ({
       ...p,
       costoBase: Number(p.costoBase), costoTotal: Number(p.costoTotal),
+      // Costo de la receta estándar sin el mezclador (para las máquinas que no lo llevan).
+      costoSinMezclador: Number(costoRecetaEstandar(
+        recetasEstandar.filter(r => r.categoriaInsumo !== 'MEZCLADOR')
+          .map(r => ({ variante: r.varianteCafe, categoria: r.categoriaInsumo, cantidad: r.cantidadDosis })), costos) ?? 0),
       recetas: Object.fromEntries(VARIANTES_CAFE.map(v => [v, Object.fromEntries(
         recetasEstandar.filter(r => r.varianteCafe === v).map(r => [r.categoriaInsumo, Number(r.cantidadDosis)]),
       )])),
@@ -168,7 +173,8 @@ export class RecetasCafeService {
         variantesDisponibles: VARIANTES_CAFE.filter(v => b.productoTerminado.recetasEstandar.some(e => e.varianteCafe === v)),
         personalizado: lineas.some(l => l.personalizada),
         lineas,
-        omitidas: estandar.filter(e => !porCategoria.has(e.categoriaInsumo)).map(e => nombreCategoria(e.categoriaInsumo)),
+        omitidas: estandar.filter(e => !porCategoria.has(e.categoriaInsumo) && !(e.categoriaInsumo === 'MEZCLADOR' && !maquina.llevaMezclador))
+          .map(e => nombreCategoria(e.categoriaInsumo)),
         faltantesEnReceta: estandar.filter(e => porCategoria.has(e.categoriaInsumo) && !enReceta.has(e.categoriaInsumo))
           .map(e => nombreCategoria(e.categoriaInsumo)),
         sinTolva: lineas.filter(l => !l.tieneTolva).map(l => l.nombre),
@@ -183,7 +189,9 @@ export class RecetasCafeService {
     const tieneSoluble = categorias.has('CAFE_SOLUBLE');
     const listaParaOperar = tolvas.length > 0 && botones.length > 0 && botones.every(b => b.lineas.length > 0 && !b.sinTolva.length);
     return {
-      maquina: { idMaquina, serial: maquina.serial, tipo: maquina.tipo, idCliente: maquina.idCliente },
+      maquina: { idMaquina, serial: maquina.serial, tipo: maquina.tipo, idCliente: maquina.idCliente, llevaMezclador: maquina.llevaMezclador },
+      // La máquina debe llevar mezclador pero aún no tiene el insumo en una tolva.
+      faltaTolvaMezclador: maquina.tipo === 'CAFE' && maquina.llevaMezclador && !porCategoria.has('MEZCLADOR'),
       tipoCafe: tieneGrano && tieneSoluble ? 'AMBOS' : tieneGrano ? 'GRANO' : tieneSoluble ? 'SOLUBLE' : 'SIN_CAFE',
       categorias: [...categorias], tolvas, botones, listaParaOperar,
       tolvasSinCategoria: tolvas.filter(t => !t.categoria).map(t => t.producto),

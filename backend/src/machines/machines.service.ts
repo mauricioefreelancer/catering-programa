@@ -139,6 +139,14 @@ export class MachinesService {
         throw new BadRequestException('No se puede cambiar el tipo de una máquina que ya tiene espirales, insumos o botones: quítalos primero o crea otra máquina');
       }
     }
+    if (dto.llevaMezclador === false && previa.llevaMezclador) {
+      const conMezclador = await this.prisma.mapaMateriaPrima.count({
+        where: { idMaquina: id, producto: { categoriaInsumo: 'MEZCLADOR' } },
+      });
+      if (conMezclador) {
+        throw new BadRequestException('La máquina tiene un insumo de mezclador en sus tolvas: quítalo antes de marcarla como "sin mezclador"');
+      }
+    }
     if (dto.fechaInstalacion) data.fechaInstalacion = new Date(dto.fechaInstalacion);
     if (dto.fechaInicioFacturacion !== undefined) {
       data.fechaInicioFacturacion = dto.fechaInicioFacturacion ? new Date(`${dto.fechaInicioFacturacion.slice(0, 10)}T00:00:00.000Z`) : null;
@@ -205,7 +213,7 @@ export class MachinesService {
       if (!e?.espiral || e?.espiral === '') continue;
       const idProducto = Number(e.productoId ?? e.idProducto);
       if (!idProducto) throw new BadRequestException('Cada espiral debe tener un producto asignado');
-      await this.validarProductoTolva(maquina.tipo, String(e.espiral), idProducto);
+      await this.validarProductoTolva(maquina.tipo, String(e.espiral), idProducto, maquina.llevaMezclador);
       const lecturaInicial = e.lecturaInicial == null ? undefined : Number(e.lecturaInicial);
       if (lecturaInicial != null && (!Number.isSafeInteger(lecturaInicial) || lecturaInicial < 0)) {
         throw new BadRequestException(`Lectura inicial inválida para espiral ${e.espiral}`);
@@ -307,7 +315,7 @@ export class MachinesService {
   }
 
   /** Una cafetera solo lleva materia prima con categoría; una combinada, además, productos estándar. */
-  private async validarProductoTolva(tipoMaquina: string, codigo: string, idProducto: number) {
+  private async validarProductoTolva(tipoMaquina: string, codigo: string, idProducto: number, llevaMezclador = true) {
     const producto = await this.prisma.productos.findUnique({
       where: { idProducto }, select: { tipoProducto: true, categoriaInsumo: true, nombreProducto: true },
     });
@@ -320,6 +328,9 @@ export class MachinesService {
     }
     if (tipoMaquina !== 'CAFE' && producto.tipoProducto !== 'ESTANDAR') {
       throw new BadRequestException(`Las máquinas de snacks no se surten con materia prima: ${producto.nombreProducto} no es un producto estándar`);
+    }
+    if (producto.categoriaInsumo === 'MEZCLADOR' && !llevaMezclador) {
+      throw new BadRequestException(`${producto.nombreProducto} es un mezclador y la máquina está marcada como "sin mezclador": actívalo en Botones y recetas o no lo agregues`);
     }
     if (producto.tipoProducto === 'MATERIA_PRIMA' && !producto.categoriaInsumo) {
       throw new BadRequestException(`Asigna la categoría de insumo a ${producto.nombreProducto} en Productos antes de usarlo en una tolva`);

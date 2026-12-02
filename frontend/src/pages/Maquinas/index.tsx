@@ -80,6 +80,7 @@ interface Maquina {
   tipoNegociacion: 'NORMAL' | 'ESPECIAL'
   lecturaNrqEspiral: 'CORTE_MES' | 'CADA_VISITA'
   fechaInicioFacturacion?: string | null
+  llevaMezclador?: boolean
   clienteId: number
   clienteNombre: string
   operadorId: number
@@ -227,6 +228,8 @@ const Maquinas = () => {
   const [loading, setLoading] = useState(false)
   const [espirales, setEspirales] = useState<Espiral[]>([])
   const [botones, setBotones] = useState<BotonNRQ[]>([])
+  // Cafeteras: si dispensa con mezclador (el insumo Mezclador va en una tolva).
+  const [llevaMezclador, setLlevaMezclador] = useState(true)
   const perm = usePermissions('maquinas')
   const permRecetas = usePermissions('recetasCafe')
 
@@ -261,6 +264,7 @@ const Maquinas = () => {
         tipoNegociacion: m.tipoNegociacion ?? 'NORMAL',
         lecturaNrqEspiral: m.lecturaNrqEspiral ?? 'CORTE_MES',
         fechaInicioFacturacion: m.fechaInicioFacturacion ? String(m.fechaInicioFacturacion).slice(0, 10) : null,
+        llevaMezclador: m.llevaMezclador ?? true,
         clienteId: m.idCliente ?? m.clienteId,
         clienteNombre: m.cliente?.razonSocial ?? m.clienteNombre ?? '',
         operadorId: m.idOperador ?? m.operadorId,
@@ -321,6 +325,7 @@ const Maquinas = () => {
     setEditing(null)
     setTipoSel('SNACK')
     setNegSel('NORMAL')
+    setLlevaMezclador(true)
     setEspirales([])
     setBotones([])
     setOpen(false)
@@ -348,6 +353,7 @@ const Maquinas = () => {
     setEditing(m)
     setTipoSel(m.tipo)
     setNegSel(m.tipoNegociacion ?? 'NORMAL')
+    setLlevaMezclador(m.llevaMezclador ?? true)
     setEspirales([])
     setBotones([])
     setOpen(true)
@@ -395,6 +401,7 @@ const Maquinas = () => {
     setEditing(null)
     setTipoSel('SNACK')
     setNegSel('NORMAL')
+    setLlevaMezclador(true)
     setEspirales([])
     setBotones([])
     setOpen(true)
@@ -414,6 +421,7 @@ const Maquinas = () => {
         idOperador: values.operadorId ?? null,
         ubicacionEsp: values.zona,
         base: values.base ?? 0,
+        llevaMezclador: values.tipo === 'CAFE' ? llevaMezclador : true,
         mediosPago: values.mediosPago ? { ...values.mediosPago, efectivo: true } : undefined,
         estado: values.estado ? values.estado !== 'FUERA_SERVICIO' && values.estado !== 'FUERA SERVICIO' : true,
       }
@@ -505,12 +513,29 @@ const Maquinas = () => {
     setEditEspIdx(null)
   }
 
+  // Decide si la cafetera dispensa con mezclador. En una máquina existente se guarda al instante.
+  const cambiarMezclador = async (valor: boolean) => {
+    if (!editing?.id) { setLlevaMezclador(valor); return }
+    try {
+      await apiService.patch(`/maquinas/${editing.id}`, { llevaMezclador: valor })
+      setLlevaMezclador(valor)
+      setRecetasVersion((v) => v + 1)
+      message.success(valor ? 'La máquina lleva mezclador' : 'La máquina no lleva mezclador')
+    } catch (err: any) {
+      message.error(err?.response?.data?.message || 'No se pudo cambiar el mezclador')
+    }
+  }
+
   const saveEspiral = async () => {
     try {
       const values = await formEsp.validateFields()
       const prod = productos.find((p) => (p.idProducto ?? p.id) === values.productoId)
       const prodName = prod?.nombreProducto ?? prod?.nombre
       const esCafe = tipoSel === 'CAFE'
+      if (esCafe && !llevaMezclador && prod?.categoriaInsumo === 'MEZCLADOR') {
+        message.error('La máquina está marcada como "sin mezclador": actívalo en Botones y recetas o elige otro insumo')
+        return
+      }
       // En café no se pide código de espiral; se genera internamente (I01, I02…) con un secuencial único
       const nextInsumo = (() => {
         let maxN = 0
@@ -1132,6 +1157,20 @@ const Maquinas = () => {
                     label: `🔘 Botones y recetas ${totalBotones > 0 ? `· ${totalBotones}` : ''}`,
                     children: (
                       <>
+                      <Card size="small" type="inner" style={{ marginBottom: 12 }}>
+                        <Space align="center" wrap>
+                          <Switch checked={llevaMezclador} onChange={cambiarMezclador} disabled={!!editing && !perm.editar}
+                            checkedChildren="Con mezclador" unCheckedChildren="Sin mezclador" />
+                          <span>
+                            <b>¿Esta máquina lleva mezclador?</b>{' '}
+                            <Typography.Text type="secondary">
+                              {llevaMezclador
+                                ? 'Agrega el insumo Mezclador en una tolva (pestaña de insumos) para que las recetas lo descuenten.'
+                                : 'Las recetas de los botones se arman sin mezclador y su costo no lo incluye.'}
+                            </Typography.Text>
+                          </span>
+                        </Space>
+                      </Card>
                       <Card
                         size="small"
                         title="Configurar botones dosificadora — defínelos uno a uno"

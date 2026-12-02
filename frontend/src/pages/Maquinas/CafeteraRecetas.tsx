@@ -15,6 +15,7 @@ type Boton = {
 }
 type Tolva = { idMapaMp: number; codigo: string; producto: string; categoria: string | null; nombreCategoria: string | null; unidad: string | null }
 type Vista = {
+  maquina?: { llevaMezclador?: boolean }; faltaTolvaMezclador?: boolean
   tipoCafe: string; categorias: string[]; tolvas: Tolva[]; botones: Boton[]; listaParaOperar: boolean; tolvasSinCategoria: string[]
 }
 type Control = { visitas: number; categorias: { categoria: string; nombre: string; unidad: string; teorico: number; real: number; diferencia: number; valorDiferencia: number; incompletas: number }[] }
@@ -123,6 +124,7 @@ export default function CafeteraRecetas({ idMaquina, version, puedeEditar, puede
         type="inner"
         style={{ marginTop: 12 }}
         title={<Space wrap>☕ Recetas por botón <Tag color="geekblue">{TIPO_CAFE[vista.tipoCafe]}</Tag>
+          <Tag color={vista.maquina?.llevaMezclador === false ? 'default' : 'cyan'}>{vista.maquina?.llevaMezclador === false ? 'Sin mezclador' : 'Con mezclador'}</Tag>
           {vista.listaParaOperar ? <Tag color="green">Lista para operar</Tag> : <Tag color="red">Configuración incompleta</Tag>}</Space>}
         extra={<Space>
           <Button size="small" icon={<ReloadOutlined />} onClick={cargar}>Actualizar</Button>
@@ -133,6 +135,10 @@ export default function CafeteraRecetas({ idMaquina, version, puedeEditar, puede
           )}
         </Space>}
       >
+        {vista.faltaTolvaMezclador && (
+          <Alert type="warning" showIcon style={{ marginBottom: 8 }} message="La máquina lleva mezclador pero no tiene el insumo Mezclador en ninguna tolva"
+            description="Agrégalo en la pestaña de insumos, o marca la máquina como «Sin mezclador» si no lo usa." />
+        )}
         {vista.tolvasSinCategoria.length > 0 && (
           <Alert type="error" showIcon style={{ marginBottom: 8 }} message={`Insumos sin categoría: ${vista.tolvasSinCategoria.join(', ')}`}
             description="Asígnales la categoría en Productos para que las recetas los reconozcan." />

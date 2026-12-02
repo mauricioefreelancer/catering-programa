@@ -247,6 +247,8 @@ model MaquinasYTiendas {
   fechaInstalacion      DateTime?                 @map("Fecha_Instalacion") @db.Date
   /// Primer día facturable al cliente cuando la máquina aún no tiene un corte anterior.
   fechaInicioFacturacion DateTime?                @map("Fecha_Inicio_Facturacion") @db.Date
+  /// Solo cafeteras: si dispensa el producto terminado con mezclador (el insumo MEZCLADOR va en una tolva).
+  llevaMezclador        Boolean                   @default(true) @map("Lleva_Mezclador")
   estado                Boolean                   @default(true) @map("Estado")
   fechaCreacion         DateTime                  @default(now()) @map("Fecha_Creacion")
 

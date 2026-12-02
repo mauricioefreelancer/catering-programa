@@ -15,6 +15,8 @@ export class CreateMaquinaDto {
   @IsOptional() @IsDateString() fechaInicioFacturacion?: string | null;
   @IsOptional() @IsBoolean() estado?: boolean;
   @IsOptional() @IsNumber() base?: number;
+  /** Solo cafeteras: dispensa con mezclador (por defecto sí). */
+  @IsOptional() @IsBoolean() llevaMezclador?: boolean;
 }
 
 export class UpdateMaquinaDto {
@@ -32,6 +34,8 @@ export class UpdateMaquinaDto {
   @IsOptional() @IsDateString() fechaInicioFacturacion?: string | null;
   @IsOptional() @IsBoolean() estado?: boolean;
   @IsOptional() @IsNumber() base?: number;
+  /** Solo cafeteras: dispensa con mezclador (por defecto sí). */
+  @IsOptional() @IsBoolean() llevaMezclador?: boolean;
 }
 
 export class QueryMaquinaDto {
