@@ -135,7 +135,7 @@ export class TreasuryService {
 
     // 6) Total Despachado por visita (= Σ cantidad sugerida de cada producto de la
     // visita x precio de venta asignado al cliente). Si el cliente no tiene precio
-    // configurado para el producto, se usa el costo base; si tampoco hay, 0.
+    // configurado para el producto no se estima con el costo: ese producto suma 0.
     const visitasIds = visitas.map((v) => v.idGrupo);
     const pedidosVisita = visitasIds.length
       ? await this.prisma.pedidosOperador.findMany({
@@ -157,24 +157,12 @@ export class TreasuryService {
       });
       for (const pr of precios) preciosPorClienteProducto.set(`${pr.idCliente}_${pr.idProducto}`, Number(pr.precioVenta));
     }
-    // Costo base por producto (fallback cuando el cliente no tiene precio configurado)
-    const costoBasePorProducto = new Map<number, number>();
-    if (productosVisita.length) {
-      const prods = await this.prisma.productos.findMany({
-        where: { idProducto: { in: productosVisita } },
-        select: { idProducto: true, costoBase: true },
-      });
-      for (const pr of prods) costoBasePorProducto.set(pr.idProducto, Number(pr.costoBase));
-    }
     // Acumula el total despachado por idGrupo
     const totalDespachadoPorVisita = new Map<number, number>();
     for (const p of pedidosVisita) {
       if (p.idGrupo == null) continue;
       const idCliente = clientesDeVisita.get(p.idGrupo) ?? null;
-      const precio =
-        idCliente != null
-          ? preciosPorClienteProducto.get(`${idCliente}_${p.idProducto}`) ?? costoBasePorProducto.get(p.idProducto) ?? 0
-          : costoBasePorProducto.get(p.idProducto) ?? 0;
+      const precio = (idCliente != null ? preciosPorClienteProducto.get(`${idCliente}_${p.idProducto}`) : undefined) ?? 0;
       const cantidad = Number(p.cantSugerida) || 0;
       totalDespachadoPorVisita.set(p.idGrupo, (totalDespachadoPorVisita.get(p.idGrupo) ?? 0) + cantidad * precio);
     }
@@ -298,18 +286,20 @@ export class TreasuryService {
       });
       for (const pr of precios) preciosPorClienteProducto.set(`${pr.idCliente}_${pr.idProducto}`, Number(pr.precioVenta));
     }
-    const costoBasePorProducto = new Map<number, number>();
-    if (productosVisita.length) {
-      const prods = await this.prisma.productos.findMany({ where: { idProducto: { in: productosVisita } }, select: { idProducto: true, costoBase: true } });
-      for (const pr of prods) costoBasePorProducto.set(pr.idProducto, Number(pr.costoBase));
-    }
+    // Un producto sin precio para el cliente NO se estima con su costo: suma 0 y se avisa.
+    const sinPrecioPorVisita = new Map<number, Set<number>>();
+    const precioDelCliente = (idCliente: number | null, idProducto: number) =>
+      idCliente != null ? preciosPorClienteProducto.get(`${idCliente}_${idProducto}`) : undefined;
     for (const p of pedidosVisita) {
       if (p.idGrupo == null) continue;
       const idClienteActual = clientesDeVisita.get(p.idGrupo) ?? null;
-      const precio =
-        idClienteActual != null
-          ? preciosPorClienteProducto.get(`${idClienteActual}_${p.idProducto}`) ?? costoBasePorProducto.get(p.idProducto) ?? 0
-          : costoBasePorProducto.get(p.idProducto) ?? 0;
+      const precioCliente = precioDelCliente(idClienteActual, p.idProducto);
+      if (precioCliente === undefined) {
+        const faltan = sinPrecioPorVisita.get(p.idGrupo) ?? new Set<number>();
+        faltan.add(p.idProducto);
+        sinPrecioPorVisita.set(p.idGrupo, faltan);
+      }
+      const precio = precioCliente ?? 0;
       const sugerido = Number(p.cantSugerida) || 0;
       const despachadoReal = p.despachosBodega.reduce((acc: number, d) => acc + d.cantDespachada, 0);
       const pendiente = p.estado === 'PENDIENTE' || p.estado === 'PARCIAL'
@@ -343,10 +333,8 @@ export class TreasuryService {
     for (const p of pedidosVisita) {
       if (p.idGrupo == null) continue;
       const idClienteActual = clientesDeVisita.get(p.idGrupo) ?? null;
-      const precio =
-        idClienteActual != null
-          ? preciosPorClienteProducto.get(`${idClienteActual}_${p.idProducto}`) ?? costoBasePorProducto.get(p.idProducto) ?? 0
-          : costoBasePorProducto.get(p.idProducto) ?? 0;
+      const precioCliente = precioDelCliente(idClienteActual, p.idProducto);
+      const precio = precioCliente ?? 0;
       const sugerido = Number(p.cantSugerida) || 0;
       const despachadoReal = p.despachosBodega.reduce((acc: number, d) => acc + d.cantDespachada, 0);
       const pendiente = p.estado === 'PENDIENTE' || p.estado === 'PARCIAL'
@@ -358,6 +346,7 @@ export class TreasuryService {
         despachado: despachadoReal,
         pendiente,
         precio,
+        sinPrecio: precioCliente === undefined,
         subtotal: despachadoReal * precio,
         subtotalVendido: Math.min(sugerido, despachadoReal) * precio,
       });
@@ -416,6 +405,7 @@ export class TreasuryService {
           totalPendiente: totalPendientePorVisita.get(v.idGrupo) ?? 0,
           unidadesSugeridas: totalCantidadPorVisita.get(v.idGrupo) ?? 0,
           detalle: detallePorVisita.get(v.idGrupo) ?? [],
+          productosSinPrecio: sinPrecioPorVisita.get(v.idGrupo)?.size ?? 0,
           subtotalVendidoPorProducto: vendidoPorProductoVisita.get(v.idGrupo) ?? {},
         };
       })
@@ -428,6 +418,8 @@ export class TreasuryService {
       totalPendiente: lista.reduce((s, r) => s + r.totalPendiente, 0),
       totalVendido: lista.reduce((s, r) => s + r.totalVendido, 0),
       totalVendidoProductos: lista.reduce((s, r) => s + (r.totalVendidoProductos ?? 0), 0),
+      // Visitas con productos sin precio para el cliente: sus totales no incluyen esos productos.
+      visitasSinPrecio: lista.filter((r) => r.productosSinPrecio > 0).length,
       visitas: lista,
     };
   }

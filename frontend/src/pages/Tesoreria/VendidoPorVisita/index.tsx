@@ -38,6 +38,7 @@ interface DetalleProducto {
   despachado: number
   pendiente: number
   precio: number
+  sinPrecio?: boolean
   subtotal: number
   subtotalVendido?: number
 }
@@ -58,6 +59,7 @@ interface VisitaVendido {
   totalVendido: number
   totalDespachado: number
   totalVendidoProductos?: number
+  productosSinPrecio?: number
   diferenciaVenta?: number | null
   diferenciaUnidades?: number | null
   unidadesNrProducto?: number | null
@@ -86,6 +88,7 @@ const VendidoPorVisita = () => {
   const [initialLoading, setInitialLoading] = useState(true)
   const [consultado, setConsultado] = useState(false)
   const [totales, setTotales] = useState({ totalDespachado: 0, totalSugerido: 0, totalPendiente: 0, totalVendido: 0, totalVendidoProductos: 0, filas: 0 })
+  const [visitasSinPrecio, setVisitasSinPrecio] = useState(0)
   const [detalleSel, setDetalleSel] = useState<VisitaVendido | null>(null)
 
   const loadCatalogo = useCallback(async () => {
@@ -140,6 +143,7 @@ const VendidoPorVisita = () => {
         totalVendidoProductos: Number(res?.totalVendidoProductos ?? lista.reduce((s, v) => s + (v.totalVendidoProductos ?? 0), 0)),
         filas: Number(res?.total ?? lista.length),
       })
+      setVisitasSinPrecio(Number(res?.visitasSinPrecio ?? lista.filter((v) => (v.productosSinPrecio ?? 0) > 0).length))
       setConsultado(true)
       if (lista.length === 0) message.warning('No hay visitas para los filtros seleccionados')
     } catch (err: any) {
@@ -340,6 +344,13 @@ const VendidoPorVisita = () => {
             </Col>
           </Row>
 
+          {visitasSinPrecio > 0 && (
+            <Alert
+              type="warning" showIcon style={{ marginBottom: 12 }}
+              message={`${visitasSinPrecio} visita(s) tienen productos sin precio para su cliente`}
+              description="Esos productos suman $0 en los totales: no se estiman con el costo. Asigna el precio del cliente en Precios y vuelve a consultar."
+            />
+          )}
           <Card title={`Visitas encontradas (${visitas.length})`}>
             {visitas.length === 0 ? (
               <Alert type="info" showIcon message="No hay resultados para los filtros seleccionados." />
@@ -414,7 +425,7 @@ const VendidoPorVisita = () => {
                   { title: 'Sugerido', dataIndex: 'cantidadSugerida', key: 'cs', align: 'center' as const },
                   { title: 'Despachado', dataIndex: 'despachado', key: 'd', align: 'center' as const },
                   { title: 'Pendiente', dataIndex: 'pendiente', key: 'pd', align: 'center' as const, render: (v: number) => (v > 0 ? <Tag color="orange">{v}</Tag> : v) },
-                  { title: 'Precio Und', dataIndex: 'precio', key: 'p', align: 'right' as const, render: (v: number) => fmt(v) },
+                  { title: 'Precio Und', dataIndex: 'precio', key: 'p', align: 'right' as const, render: (v: number, r: any) => r.sinPrecio ? <Tag color="orange">Sin precio</Tag> : fmt(v) },
                   { title: 'Subtotal despach.', dataIndex: 'subtotal', key: 's', align: 'right' as const, render: (v: number) => <strong>{fmt(v)}</strong> },
                   { title: 'Vendido', dataIndex: 'subtotalVendido', key: 'sv', align: 'right' as const, render: (v?: number) => <Tag color="cyan">{v == null ? '—' : fmt(v)}</Tag> },
                 ]}

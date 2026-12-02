@@ -298,7 +298,8 @@ const controlesMP: Prisma.InputJsonObject[] = [];
 
         // Persistir los totales de la visita (VENTAS_POR_VISITA) para que queden como
         // histórico inmutable. El total despachado = Σ cantidad sugerida x precio del
-        // cliente (fallback a costo base). El total vendido = diferencia NR acumulada.
+        // cliente; un producto sin precio para el cliente no se estima con el costo: suma 0
+        // y queda marcado. El total vendido = diferencia NR acumulada.
         const idClienteVisita = maquina.idCliente ?? null;
         const productosIds = [...new Set(pedidosCreados.map((p) => p.idProducto))];
         const preciosClienteMap = new Map<number, number>();
@@ -306,20 +307,16 @@ const controlesMP: Prisma.InputJsonObject[] = [];
           const pc = await tx.preciosCliente.findMany({ where: { idCliente: idClienteVisita, idProducto: { in: productosIds } } });
           for (const item of pc) preciosClienteMap.set(item.idProducto, Number(item.precioVenta));
         }
-        const costoBaseMap = new Map<number, number>();
-        if (productosIds.length) {
-          const prods = await tx.productos.findMany({ where: { idProducto: { in: productosIds } }, select: { idProducto: true, costoBase: true } });
-          for (const pr of prods) costoBaseMap.set(pr.idProducto, Number(pr.costoBase));
-        }
         let totalDespachadoVisita = 0;
         let unidadesSugeridasVisita = 0;
         const detalleVisita: any[] = [];
         for (const p of pedidosCreados) {
-          const precio = preciosClienteMap.get(p.idProducto) ?? costoBaseMap.get(p.idProducto) ?? 0;
+          const precioCliente = preciosClienteMap.get(p.idProducto);
+          const precio = precioCliente ?? 0;
           const cantidad = Number(p.cantSugerida) || 0;
           totalDespachadoVisita += cantidad * precio;
           unidadesSugeridasVisita += cantidad;
-          detalleVisita.push({ idProducto: p.idProducto, cantidad, precio, subtotal: cantidad * precio });
+          detalleVisita.push({ idProducto: p.idProducto, cantidad, precio, sinPrecio: precioCliente === undefined, subtotal: cantidad * precio });
         }
         for (const mapa of maquina.mapaMateriaPrima) {
           if (mapa.producto.tipoProducto !== 'ESTANDAR' || espiralesRegistrados.has(mapa.idMapaMp)) continue;
