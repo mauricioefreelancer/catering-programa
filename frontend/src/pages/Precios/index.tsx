@@ -30,7 +30,7 @@ interface Precio {
   clienteNombre: string
   productoId: number
   productoNombre: string
-  costo_total: number
+  costo_total: number // costo base sin IVA: los precios de venta se manejan sin IVA
   precio_venta: number
 }
 
@@ -94,7 +94,7 @@ const Precios = () => {
           clienteNombre: cli?.razonSocial || cli?.nombre || `Cliente #${p.idCliente}`,
           productoId: p.idProducto,
           productoNombre: prod?.nombreProducto || prod?.nombre || `Producto #${p.idProducto}`,
-          costo_total: Number(prod?.costoTotal ?? p.costoTotal ?? p.costo_total ?? 0),
+          costo_total: Number(prod?.costoBase ?? p.costoBase ?? p.costo_base ?? 0),
           precio_venta: Number(p.precioVenta ?? p.precio_venta ?? 0),
         })
         return acc
@@ -228,7 +228,7 @@ const Precios = () => {
   const columns = [
     { title: 'Cliente', dataIndex: 'clienteNombre', key: 'c', width: 200, render: (v: string) => <Tag color="blue">{v}</Tag> },
     { title: 'Producto', dataIndex: 'productoNombre', key: 'p', render: (v: string) => <strong>{v}</strong> },
-    { title: 'Costo Total', dataIndex: 'costo_total', key: 'ct', render: (v: number) => `$ ${v.toLocaleString('es-CO')}`, width: 130 },
+    { title: 'Costo base (sin IVA)', dataIndex: 'costo_total', key: 'ct', render: (v: number) => `$ ${v.toLocaleString('es-CO')}`, width: 130 },
     {
       title: 'Precio Venta',
       dataIndex: 'precio_venta',

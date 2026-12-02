@@ -38,7 +38,7 @@ export class PreciosClienteService {
     const producto = await this.prisma.productos.findUnique({ where: { idProducto: dto.idProducto } });
     if (!producto) throw new NotFoundException('Producto no encontrado');
     const margen = dto.precioVenta > 0
-      ? ((dto.precioVenta - Number(producto.costoTotal)) / dto.precioVenta) * 100
+      ? ((dto.precioVenta - Number(producto.costoBase)) / dto.precioVenta) * 100
       : 0;
     const umbral = Number(process.env.UMBRAL_MARGEN || 30);
     let creado;
@@ -74,8 +74,8 @@ export class PreciosClienteService {
   async update(id: number, dto: UpdatePrecioClienteDto) {
     const actual = await this.findOne(id);
     const precioVenta = dto.precioVenta ?? Number(actual.precioVenta);
-    const costoTotal = Number((actual.producto as any).costoTotal || 0);
-    const margen = precioVenta > 0 ? ((precioVenta - costoTotal) / precioVenta) * 100 : 0;
+    const costoBase = Number((actual.producto as any).costoBase || 0);
+    const margen = precioVenta > 0 ? ((precioVenta - costoBase) / precioVenta) * 100 : 0;
     const umbral = Number(process.env.UMBRAL_MARGEN || 30);
     const data: any = { ...dto };
     if (dto.precioVenta !== undefined) {
@@ -106,8 +106,8 @@ export class PreciosClienteService {
         if (!id) continue;
         const actual = await this.findOne(id);
         const precioVenta = c.precio_venta !== undefined ? Number(c.precio_venta) : Number(actual.precioVenta);
-        const costoTotal = Number((actual.producto as any)?.costoTotal || 0);
-        const margen = precioVenta > 0 ? ((precioVenta - costoTotal) / precioVenta) * 100 : 0;
+        const costoBase = Number((actual.producto as any)?.costoBase || 0);
+        const margen = precioVenta > 0 ? ((precioVenta - costoBase) / precioVenta) * 100 : 0;
         await this.prisma.preciosCliente.update({
           where: { idPrecio: id },
           data: {
@@ -142,8 +142,8 @@ export class PreciosClienteService {
     const actualizados: number[] = [];
     for (const p of precios) {
       const nuevoPrecio = Number(p.precioVenta) * factor;
-      const costoTotal = Number((p.producto as any).costoTotal || 0);
-      const margen = nuevoPrecio > 0 ? ((nuevoPrecio - costoTotal) / nuevoPrecio) * 100 : 0;
+      const costoBase = Number((p.producto as any).costoBase || 0);
+      const margen = nuevoPrecio > 0 ? ((nuevoPrecio - costoBase) / nuevoPrecio) * 100 : 0;
       await this.prisma.preciosCliente.update({
         where: { idPrecio: p.idPrecio },
         data: {
