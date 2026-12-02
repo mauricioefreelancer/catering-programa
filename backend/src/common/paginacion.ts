@@ -3,8 +3,8 @@
  * navegador, así que el tope por defecto es alto: con 50 registros las listas salían cortadas
  * sin avisar (máquinas, precios, panel del operador).
  */
-export const TOPE_POR_DEFECTO = 1000;
-export const TOPE_MAXIMO = 5000;
+export const TOPE_POR_DEFECTO = 5000;
+export const TOPE_MAXIMO = 20000;
 
 export function paginar(query: { skip?: string; take?: string }) {
   const skip = Math.max(0, parseInt(query.skip ?? '', 10) || 0);
