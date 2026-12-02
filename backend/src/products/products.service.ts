@@ -169,8 +169,19 @@ export class ProductsService {
       }
       if (previo.tipoProducto === 'MATERIA_PRIMA' && previo.categoriaInsumo && data.categoriaInsumo !== undefined &&
           data.categoriaInsumo !== previo.categoriaInsumo &&
-          await tx.mapaMateriaPrima.count({ where: { idProducto: id, maquina: { tipo: { in: ['CAFE', 'COMBINADA'] } } } })) {
+          await tx.mapaMateriaPrima.count({ where: { idProducto: id, maquina: { tipo: 'CAFE' } } })) {
         throw new BadRequestException('El insumo está asignado a tolvas de cafeteras: quítelo de ellas antes de cambiar su categoría');
+      }
+      if (tipo !== previo.tipoProducto) {
+        // El producto no puede cambiar de clase mientras esté asignado a una máquina de otro tipo.
+        const enMaquinas = await tx.mapaMateriaPrima.count({
+          where: { idProducto: id, maquina: tipo === 'MATERIA_PRIMA' ? { tipo: { not: 'CAFE' } } : { tipo: 'CAFE' } },
+        });
+        if (enMaquinas) {
+          throw new BadRequestException(tipo === 'MATERIA_PRIMA'
+            ? 'El producto está en espirales de máquinas de snacks, que no se surten con materia prima: quítalo de ellas primero'
+            : 'El producto está como insumo en cafeteras: quítalo de ellas antes de cambiar su clase');
+        }
       }
       const actualizado = await tx.productos.update({ where: { idProducto: id }, data });
       if (previo.tipoProducto === 'MATERIA_PRIMA' || tipo === 'MATERIA_PRIMA') {

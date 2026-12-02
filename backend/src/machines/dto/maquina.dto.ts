@@ -7,7 +7,7 @@ export class CreateMaquinaDto {
   @IsOptional() @IsString() marca?: string;
   @IsOptional() @IsIn(['NORMAL', 'ESPECIAL']) tipoNegociacion?: string;
   @IsOptional() @IsIn(['CORTE_MES', 'CADA_VISITA']) lecturaNrqEspiral?: string;
-  @IsOptional() @IsIn(['SNACKS', 'SNACK', 'COMBINADA', 'REFRIGERADA', 'TIENDA', 'CAFE', 'CAFÉ', 'BEBIDA']) tipo?: string;
+  @IsOptional() @IsIn(['SNACKS', 'SNACK', 'CAFE', 'CAFÉ'], { message: 'El tipo de máquina debe ser SNACK o CAFE' }) tipo?: string;
   @IsOptional() @IsString() ubicacionEsp?: string;
   @IsOptional() @IsObject() mediosPago?: any;
   @IsOptional() @IsNumber() tarifaPromedioOverride?: number;
@@ -24,7 +24,7 @@ export class UpdateMaquinaDto {
   @IsOptional() @IsString() marca?: string;
   @IsOptional() @IsIn(['NORMAL', 'ESPECIAL']) tipoNegociacion?: string;
   @IsOptional() @IsIn(['CORTE_MES', 'CADA_VISITA']) lecturaNrqEspiral?: string;
-  @IsOptional() @IsIn(['SNACKS', 'SNACK', 'COMBINADA', 'REFRIGERADA', 'TIENDA', 'CAFE', 'CAFÉ', 'BEBIDA']) tipo?: string;
+  @IsOptional() @IsIn(['SNACKS', 'SNACK', 'CAFE', 'CAFÉ'], { message: 'El tipo de máquina debe ser SNACK o CAFE' }) tipo?: string;
   @IsOptional() @IsString() ubicacionEsp?: string;
   @IsOptional() @IsObject() mediosPago?: any;
   @IsOptional() @IsNumber() tarifaPromedioOverride?: number;

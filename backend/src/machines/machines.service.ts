@@ -28,8 +28,9 @@ function porcentajeEspiral(valor: unknown, precioCero: unknown) {
 function tipoCanonico(tipo?: string): string | undefined {
   if (!tipo) return tipo;
   const t = String(tipo).toUpperCase();
-  if (t === 'SNACK' || t === 'BEBIDA' || t === 'CAFÉ') return t === 'CAFÉ' ? 'CAFE' : 'SNACKS';
-  return t;
+  // Solo hay dos tipos de máquina: SNACKS y CAFE.
+  if (t === 'CAFE' || t === 'CAFÉ') return 'CAFE';
+  return 'SNACKS';
 }
 
 @Injectable()
@@ -125,6 +126,15 @@ export class MachinesService {
     const antesMP = previa.mediosPago ?? null;
     const data: any = { ...dto };
     if (dto.tipo) data.tipo = tipoCanonico(dto.tipo);
+    if (data.tipo && data.tipo !== previa.tipo) {
+      const [espirales, botones] = await Promise.all([
+        this.prisma.mapaMateriaPrima.count({ where: { idMaquina: id } }),
+        this.prisma.mapaCafeNrq.count({ where: { idMaquina: id } }),
+      ]);
+      if (espirales || botones) {
+        throw new BadRequestException('No se puede cambiar el tipo de una máquina que ya tiene espirales, insumos o botones: quítalos primero o crea otra máquina');
+      }
+    }
     if (dto.fechaInstalacion) data.fechaInstalacion = new Date(dto.fechaInstalacion);
     if (dto.fechaInicioFacturacion !== undefined) {
       data.fechaInicioFacturacion = dto.fechaInicioFacturacion ? new Date(`${dto.fechaInicioFacturacion.slice(0, 10)}T00:00:00.000Z`) : null;
@@ -184,7 +194,8 @@ export class MachinesService {
   }
 
   async addMapaMP(id: number, dto: CreateMapaMPDto) {
-    await this.findOne(id);
+    const maq = await this.findOne(id);
+    await this.validarProductoTolva(maq.tipo, dto.espiralCodigo, dto.idProducto);
     return this.prisma.mapaMateriaPrima.create({
       data: { idMaquina: id, idProducto: dto.idProducto, espiralCodigo: dto.espiralCodigo,
         capacidadMax: dto.capacidadMax ?? 0, lecturaInicial: dto.lecturaInicial,
@@ -195,6 +206,10 @@ export class MachinesService {
   async updateMapaMP(id: number, idMapa: number, dto: UpdateMapaMPDto) {
     const m = await this.prisma.mapaMateriaPrima.findUnique({ where: { idMapaMp: idMapa } });
     if (!m || m.idMaquina !== id) throw new NotFoundException('Mapa MP no encontrado');
+    if (dto.idProducto != null) {
+      const maq = await this.findOne(id);
+      await this.validarProductoTolva(maq.tipo, m.espiralCodigo, dto.idProducto);
+    }
     const { precioCero, porcentajeCliente, ...data } = dto;
     return this.prisma.mapaMateriaPrima.update({ where: { idMapaMp: idMapa }, data: { ...data, ...porcentajeEspiral(porcentajeCliente, precioCero) } });
   }
@@ -371,7 +386,10 @@ export class MachinesService {
       throw new BadRequestException(`${producto.nombreProducto} es un producto terminado: va en un botón, no en una tolva`);
     }
     if (tipoMaquina === 'CAFE' && producto.tipoProducto !== 'MATERIA_PRIMA') {
-      throw new BadRequestException(`La cafetera solo recibe materia prima; ${producto.nombreProducto} no lo es`);
+      throw new BadRequestException(`La cafetera solo se surte con materia prima (insumos); ${producto.nombreProducto} no lo es`);
+    }
+    if (tipoMaquina !== 'CAFE' && producto.tipoProducto !== 'ESTANDAR') {
+      throw new BadRequestException(`Las máquinas de snacks no se surten con materia prima: ${producto.nombreProducto} no es un producto estándar`);
     }
     if (producto.tipoProducto === 'MATERIA_PRIMA' && !producto.categoriaInsumo) {
       throw new BadRequestException(`Asigna la categoría de insumo a ${producto.nombreProducto} en Productos antes de usarlo en una tolva`);
@@ -379,8 +397,8 @@ export class MachinesService {
   }
 
   private validarMapaCafe(tipo: string) {
-    if (tipo !== 'CAFE' && tipo !== 'COMBINADA') {
-      throw new BadRequestException('La máquina debe ser de tipo CAFE o COMBINADA');
+    if (tipo !== 'CAFE') {
+      throw new BadRequestException('Los botones solo existen en máquinas de tipo CAFE');
     }
   }
 

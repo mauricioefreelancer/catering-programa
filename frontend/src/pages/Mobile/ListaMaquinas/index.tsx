@@ -13,7 +13,7 @@ interface MaquinaRow {
   serial: string
   zona: string
   clienteNombre: string
-  tipo: 'SNACK' | 'BEBIDA' | 'CAFE' | 'COMBINADA'
+  tipo: 'SNACK' | 'CAFE'
   base: number
   fechaUltimaVisita: string | null
   idOperador?: number
@@ -70,7 +70,7 @@ const ListaMaquinas = () => {
             serial: m.serial || `MÁQ-${m.idMaquina || m.id}`,
             zona: m.ubicacionEsp || m.ubicacion_fisica || m.zona || 'Sin ubicación',
             clienteNombre: m.cliente?.razonSocial || m.clienteNombre || m.cliente?.nombre || 'Sin cliente',
-            tipo: (['SNACK','BEBIDA','CAFE','COMBINADA'].includes(String(m.tipo || '').toUpperCase()) ? (m.tipo as any) : 'COMBINADA'),
+            tipo: String(m.tipo || '').toUpperCase().startsWith('CAF') ? 'CAFE' : 'SNACK',
             base: Number(m.base ?? 0),
             fechaUltimaVisita: m.fechaUltimaVisita || m.fecha_ultima_visita || null,
             idOperador: m.idOperador ? Number(m.idOperador) : undefined,

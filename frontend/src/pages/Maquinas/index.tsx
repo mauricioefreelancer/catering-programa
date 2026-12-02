@@ -70,7 +70,7 @@ interface Maquina {
   id: number
   serial: string
   marca: string
-  tipo: 'SNACK' | 'BEBIDA' | 'CAFE' | 'COMBINADA'
+  tipo: 'SNACK' | 'CAFE'
   tipoNegociacion: 'NORMAL' | 'ESPECIAL'
   lecturaNrqEspiral: 'CORTE_MES' | 'CADA_VISITA'
   fechaInicioFacturacion?: string | null
@@ -97,13 +97,10 @@ function PorcentajeCliente({ value = 0, onChange }: { value?: number | null; onC
   </Space>
 }
 
-const normalizarTipo = (t: any): 'SNACK' | 'BEBIDA' | 'CAFE' | 'COMBINADA' => {
+// Solo hay dos tipos de máquina: snacks y café.
+const normalizarTipo = (t: any): 'SNACK' | 'CAFE' => {
   const s = String(t || '').toUpperCase()
-  if (s === 'SNACK' || s === 'BEBIDA' || s === 'CAFE' || s === 'CAFÉ' || s === 'COMBINADA') {
-    if (s === 'CAFÉ') return 'CAFE'
-    return s as any
-  }
-  return 'SNACK'
+  return s === 'CAFE' || s === 'CAFÉ' ? 'CAFE' : 'SNACK'
 }
 
 const normalizarEstado = (e: any): 'OPERANDO' | 'FUERA_SERVICIO' | 'MANTENIMIENTO' => {
@@ -382,7 +379,7 @@ const Maquinas = () => {
           porcentajeCliente: Number(b.porcentajeCliente ?? 0),
         })),
       )
-      if (m.tipo === 'CAFE' || m.tipo === 'COMBINADA') {
+      if (m.tipo === 'CAFE') {
         loadRendimiento(m.id)
       }
     } catch {
@@ -470,7 +467,7 @@ const Maquinas = () => {
   }
 
   const estadoColor = (e: string) => (e === 'OPERANDO' ? 'green' : e === 'MANTENIMIENTO' ? 'gold' : 'red')
-  const tipoColor = (t: string) => (t === 'SNACK' ? 'orange' : t === 'BEBIDA' ? 'blue' : t === 'CAFE' ? 'purple' : 'cyan')
+  const tipoColor = (t: string) => (t === 'CAFE' ? 'purple' : 'orange')
 
   const openAddEspiral = () => {
     setEditEspIdx(null)
@@ -562,7 +559,7 @@ const Maquinas = () => {
       if (editing?.id) {
         try {
           await apiService.post(`/maquinas/${editing.id}/espirales`, { espirales: ns })
-          if (editing.tipo === 'CAFE' || editing.tipo === 'COMBINADA') loadRendimiento(editing.id)
+          if (editing.tipo === 'CAFE') loadRendimiento(editing.id)
         } catch {
           message.warning(esCafe ? 'El insumo quedó pendiente de guardar (verifica conexión y vuelve a Guardar la máquina)' : 'El espiral quedó pendiente de guardar (verifica conexión y vuelve a Guardar la máquina)')
         }
@@ -648,7 +645,7 @@ const Maquinas = () => {
       if (editing?.id) {
         try {
           await apiService.post(`/maquinas/${editing.id}/botones`, { botones: ns })
-          if (editing.tipo === 'CAFE' || editing.tipo === 'COMBINADA') loadRendimiento(editing.id)
+          if (editing.tipo === 'CAFE') loadRendimiento(editing.id)
         } catch {
           message.warning('El botón quedó pendiente de guardar (verifica conexión y vuelve a Guardar la máquina)')
         }
@@ -662,7 +659,7 @@ const Maquinas = () => {
     const removed = ns.splice(idx, 1)[0]
     setBotones(ns)
     message.success(`Botón ${removed.boton} eliminado`)
-    if (editing?.id && (editing.tipo === 'CAFE' || editing.tipo === 'COMBINADA')) {
+    if (editing?.id && editing.tipo === 'CAFE') {
       apiService.post(`/maquinas/${editing.id}/botones`, { botones: ns }).then(() => loadRendimiento(editing.id)).catch(() => {})
     }
   }
@@ -895,11 +892,10 @@ const Maquinas = () => {
       >
         <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
           <Form.Item name="tipo" label="Tipo Máquina" rules={[{ required: true }]} initialValue="SNACK" style={{ flex: 1, minWidth: 0 }}>
-            <Select onChange={cambiarTipo}>
-              <Option value="SNACK">🥨 SNACK (Sólidos)</Option>
-              <Option value="BEBIDA">🥤 BEBIDA (Líquidos)</Option>
-              <Option value="COMBINADA">🧃 COMBINADA</Option>
-              <Option value="CAFE">☕ CAFÉ (Dosificadora)</Option>
+            <Select onChange={cambiarTipo}
+              disabled={!!editing && (espirales.length > 0 || botones.length > 0)}>
+              <Option value="SNACK">🥨 SNACK (espirales con productos)</Option>
+              <Option value="CAFE">☕ CAFÉ (insumos y botones)</Option>
             </Select>
           </Form.Item>
           {editing && (
@@ -1101,7 +1097,7 @@ const Maquinas = () => {
                   ),
                 }
               })(),
-              ...((tipoSel === 'CAFE' || tipoSel === 'COMBINADA')
+              ...(tipoSel === 'CAFE'
                 ? [
                     {
                       key: 'NRQ',
@@ -1235,8 +1231,8 @@ const Maquinas = () => {
                   // Cafetera: solo materia prima con categoría. Snacks: productos estándar. Combinada: ambos.
                   const t = String(p?.tipoProducto ?? '').toUpperCase()
                   if (t === 'DOSIFICADO') return false
-                  if (tipoSel === 'CAFE') return t === 'MATERIA_PRIMA' && !!p.categoriaInsumo
-                  if (tipoSel === 'COMBINADA') return t === 'ESTANDAR' || (t === 'MATERIA_PRIMA' && !!p.categoriaInsumo)
+                  // Café: solo materia prima (insumos). Snack: solo productos estándar, nunca materia prima.
+                  if (tipoSel === 'CAFE') return t === 'MATERIA_PRIMA'
                   return t === 'ESTANDAR'
                 }).map((p: any) => {
                   const prov = nombreProveedorProducto(p)
