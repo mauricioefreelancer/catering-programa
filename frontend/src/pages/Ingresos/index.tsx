@@ -402,7 +402,7 @@ const Ingresos = () => {
     {
       title: '',
       width: 140,
-      render: (_: any, r: ItemIngreso, i: number) => (
+      render: (_: any, r: ItemIngreso) => (
         <Space>
           {permProductos.crear && (
             <Button

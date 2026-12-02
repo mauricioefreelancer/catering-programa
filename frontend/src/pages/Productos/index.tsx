@@ -13,13 +13,12 @@ import {
   InputNumber,
   Tabs,
   Select,
-  Card,
   Switch,
   Spin,
   Alert,
 } from 'antd'
 import { Link } from 'react-router-dom'
-import { PlusOutlined, SearchOutlined, EditOutlined, DeleteOutlined, MinusCircleOutlined, PlusSquareOutlined, ReloadOutlined } from '@ant-design/icons'
+import { PlusOutlined, SearchOutlined, EditOutlined, DeleteOutlined, ReloadOutlined } from '@ant-design/icons'
 import ModalDrawer from '../../components/common/ModalDrawer'
 import { usePermissions } from '../../hooks/usePermissions'
 import { get, post, patch, remove } from '../../api/services/api'
@@ -29,12 +28,6 @@ import { AYUDA_EQUIVALENCIA, CATEGORIAS_INSUMO, ETIQUETA_EQUIVALENCIA, UNIDADES_
 const { Title } = Typography
 const { Option } = Select
 
-interface Ingrediente {
-  id: number
-  productoId: number
-  cantidad: number
-  nombre?: string
-}
 
 interface Producto {
   id: number
@@ -55,7 +48,6 @@ interface Producto {
   stock_max: number
   activo?: boolean
   variantes?: string[]
-  receta?: Ingrediente[]
 }
 
 const TIPOS_VALIDOS = ['ESTANDAR', 'MATERIA_PRIMA', 'DOSIFICADO'] as const
@@ -73,14 +65,6 @@ const catLabel = (c?: string | null): string => {
   const match = CATEGORIAS_INSUMO.find((o) => o.value === cUp)
   return match ? match.label : c
 }
-// El tipo de café se deriva de la categoría (dosis en máquinas: soluble=2gr, grano=8gr).
-const tipoCafeDeCategoria = (categoria?: string | null): 'SOLUBLE' | 'GRANO' | null => {
-  const cUp = (categoria || '').trim().toUpperCase()
-  if (cUp === 'CAFE_SOLUBLE') return 'SOLUBLE'
-  if (cUp === 'CAFE_GRANO') return 'GRANO'
-  return null
-}
-
 // Unidad de compra de la materia prima: fija la unidad de consumo que le corresponde.
 function SelectUnidadCompra({ value, onChange }: { value?: string; onChange?: (v: string) => void }) {
   const form = Form.useFormInstance()
@@ -132,7 +116,6 @@ const Productos = () => {
   const [loadingTable, setLoadingTable] = useState(false)
   const [tipoSel, setTipoSel] = useState<'ESTANDAR' | 'MATERIA_PRIMA' | 'DOSIFICADO'>(editing?.tipo || 'ESTANDAR')
   const [tabKey, setTabKey] = useState<'GENERAL' | 'RECETA'>('GENERAL')
-  const [receta, setReceta] = useState<Ingrediente[]>([])
   const [variantesCodigo, setVariantesCodigo] = useState<Producto[]>([])
   const perm = usePermissions('productos')
   const permRecetas = usePermissions('recetasCafe')
@@ -188,7 +171,6 @@ const Productos = () => {
     loadAll()
   }, [loadAll])
 
-  const materiasPrimas = useMemo(() => data.filter((p) => p.tipo === 'MATERIA_PRIMA'), [data])
   const filtered = useMemo(() => {
     if (!search) return data
     const s = search.toLowerCase()
@@ -202,7 +184,6 @@ const Productos = () => {
   const resetDrawer = () => {
     setTipoSel('ESTANDAR')
     setTabKey('GENERAL')
-    setReceta([])
     setVariantesCodigo([])
     setEditing(null)
     setOpen(false)
@@ -289,14 +270,12 @@ const Productos = () => {
     setOpen(true)
     detectarVariantes(p.codigo_barras, p.id)
     setTabKey('GENERAL')
-    setReceta([])
   }
 
   const openCreate = () => {
     setEditing(null)
     setTipoSel('ESTANDAR')
     setTabKey('GENERAL')
-    setReceta([])
     setVariantesCodigo([])
     setOpen(true)
   }
@@ -327,17 +306,6 @@ const Productos = () => {
     setVariantesCodigo(variantes)
   }
 
-  const addIngrediente = () => {
-    if (materiasPrimas.length === 0) {
-      message.warning('Antes de armar una receta, marque al menos un producto como Insumo (🟣 MP) usando la columna "¿Usarlo como Insumo?".')
-      return
-    }
-    const firstMp = materiasPrimas[0]
-    const newId = Math.max(0, ...(receta.map((r) => r.id) || [0])) + 1
-    setReceta([...receta, { id: newId, productoId: firstMp.id, cantidad: 1, nombre: firstMp.nombre }])
-  }
-  const removeIngrediente = (id: number) => setReceta(receta.filter((r) => r.id !== id))
-
   const columns = [
     { title: 'Código Barras', dataIndex: 'codigo_barras', key: 'codigo_barras', width: 160 },
     { title: 'Nombre', dataIndex: 'nombre', key: 'nombre', render: (v: string) => <strong>{v}</strong> },
@@ -364,7 +332,7 @@ const Productos = () => {
       dataIndex: 'tipo_cafe',
       key: 'tipo_cafe',
       width: 130,
-      render: (v: string | null, r: Producto) => {
+      render: (_: string | null, r: Producto) => {
         const cat = (r.categoria_insumo || '').trim().toUpperCase()
         if (cat !== 'CAFE_SOLUBLE' && cat !== 'CAFE_GRANO') return <span style={{ color: '#bbb' }}>—</span>
         return cat === 'CAFE_SOLUBLE'

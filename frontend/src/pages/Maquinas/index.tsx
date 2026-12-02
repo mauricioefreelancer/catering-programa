@@ -238,8 +238,6 @@ const Maquinas = () => {
   const [editBtnIdx, setEditBtnIdx] = useState<number | null>(null)
   const [formBtn] = Form.useForm()
 
-  const [rend, setRend] = useState<{ materiasPrimas: any[]; dosificados: any[]; maquina?: any } | null>(null)
-
   const loadData = useCallback(async () => {
     setFetching(true)
     try {
@@ -325,7 +323,6 @@ const Maquinas = () => {
     setNegSel('NORMAL')
     setEspirales([])
     setBotones([])
-    setRend(null)
     setOpen(false)
   }
 
@@ -353,7 +350,6 @@ const Maquinas = () => {
     setNegSel(m.tipoNegociacion ?? 'NORMAL')
     setEspirales([])
     setBotones([])
-    setRend(null)
     setOpen(true)
     try {
       // Cargar detalle completo (mapa espirales/botones + precio de venta por cliente)

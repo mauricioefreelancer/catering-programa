@@ -30,7 +30,6 @@ import {
   EyeOutlined,
 } from '@ant-design/icons'
 import { Drawer, Descriptions, Divider } from 'antd'
-import { usePermissions } from '../../hooks/usePermissions'
 import { useAuth } from '../../hooks/useAuth'
 import { apiService } from '../../api/services/api'
 
@@ -100,7 +99,6 @@ const normalizar = (raw: any) => ({
 
 const PedidosOperador = () => {
   const { usuario } = useAuth()
-  const perm = usePermissions('pedidosOperador')
   const [cargando, setCargando] = useState(true)
   const [data, setData] = useState<any[]>([])
   const [filtroBuscar, setFiltroBuscar] = useState('')

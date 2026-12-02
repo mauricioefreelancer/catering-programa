@@ -72,7 +72,7 @@ export const useAuthStore = create<AuthState>()(
       },
       hasPermission: (modulo, accion = 'ver') => {
         const state = get() as any
-        const { permisos, usuario } = state
+        const { permisos } = state
         // El acceso depende solo de la matriz de permisos del perfil (Roles y permisos),
         // nunca del nombre del perfil.
         const mod = permisos[modulo]

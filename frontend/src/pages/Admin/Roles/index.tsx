@@ -69,7 +69,6 @@ const Roles = () => {
   const [editing, setEditing] = useState<Rol | null>(null)
   const [permisosForm, setPermisosForm] = useState<Permisos>(fullPermisos())
   const [loading, setLoading] = useState(false)
-  const [endpointNoImplementado, setEndpointNoImplementado] = useState(false)
   const [loadingTable, setLoadingTable] = useState(false)
   const perm = usePermissions('admin')
 
@@ -95,9 +94,7 @@ const Roles = () => {
         }
       })
       setData(mapped)
-      setEndpointNoImplementado(false)
     } catch (e: any) {
-      setEndpointNoImplementado(true)
       setData([])
     } finally {
       setLoadingTable(false)
