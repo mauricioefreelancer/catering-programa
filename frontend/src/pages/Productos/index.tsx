@@ -345,12 +345,12 @@ const Productos = () => {
       },
     },
     {
-      title: 'Costo Base', dataIndex: 'costo_base', key: 'costo_base',
+      title: 'Costo Base', dataIndex: 'costo_base', key: 'costo_base', width: 190,
       render: (v: number, r: Producto) => {
         const pesos = (n: number) => `$ ${n.toLocaleString('es-CO')}`
         if (r.tipo !== 'DOSIFICADO' || r.mezclador === undefined) return pesos(v)
         return (
-          <div style={{ lineHeight: 1.4 }}>
+          <div style={{ lineHeight: 1.4, whiteSpace: 'nowrap' }}>
             <div><span style={{ color: '#888', fontSize: 12 }}>Sin mezclador </span>{pesos(r.costo_sin_mezclador ?? v)}</div>
             <div><span style={{ color: '#888', fontSize: 12 }}>Con mezclador </span>
               {r.mezclador === 'PENDIENTE' ? <Tag color="gold" style={{ marginInlineEnd: 0 }}>Pendiente</Tag>
