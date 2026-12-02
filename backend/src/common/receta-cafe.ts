@@ -10,6 +10,7 @@ export const CATEGORIAS_INSUMO = [
   { clave: 'VASO', nombre: 'Vaso', unidad: 'und', cafe: false },
   { clave: 'MEZCLADOR', nombre: 'Mezclador', unidad: 'und', cafe: false },
   { clave: 'AZUCAR', nombre: 'Azúcar', unidad: 'g', cafe: false },
+  { clave: 'CAPUCHINO_VANILLA', nombre: 'Capuchino vanilla', unidad: 'g', cafe: false },
 ] as const;
 
 export type CategoriaInsumo = typeof CATEGORIAS_INSUMO[number]['clave'];

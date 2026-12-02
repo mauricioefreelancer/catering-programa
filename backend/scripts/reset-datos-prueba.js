@@ -25,8 +25,8 @@ const MODULOS = [
 const ADMIN = { rol: 'Engenitix', login: 'Engenitix', nombre: 'Engenitix', email: 'engenitix@erp.local' };
 const DEMO_EMAIL = 'admin@example.com';
 // Catálogo fijo de productos terminados de café: se recarga después de vaciar las tablas.
-const CATALOGO_CAFE = path.join(__dirname, '..', 'prisma', 'migrations',
-  '20261128120000_catalogo_productos_terminados', 'migration.sql');
+const CATALOGOS_CAFE = ['20261128120000_catalogo_productos_terminados', '20261202210000_capuchino_vainilla_y_gramaje']
+  .map(m => path.join(__dirname, '..', 'prisma', 'migrations', m, 'migration.sql'));
 
 function sentencias(sql) {
   return sql.split('\n').filter(l => !l.trim().startsWith('--')).join('\n')
@@ -59,7 +59,9 @@ async function main() {
       await tx.$executeRawUnsafe(
         `TRUNCATE TABLE ${vaciar.map(t => `"${t.replace(/"/g, '""')}"`).join(', ')} RESTART IDENTITY`);
 
-      for (const sentencia of sentencias(fs.readFileSync(CATALOGO_CAFE, 'utf8'))) await tx.$executeRawUnsafe(sentencia);
+      for (const archivo of CATALOGOS_CAFE) {
+        for (const sentencia of sentencias(fs.readFileSync(archivo, 'utf8'))) await tx.$executeRawUnsafe(sentencia);
+      }
 
       const rol = await tx.rolesPerfiles.upsert({
         where: { nombreRol: ADMIN.rol },

@@ -34,7 +34,7 @@ const { TextArea } = Input
 
 // Categorías de insumo disponibles (catálogo cerrado). Sólo estas opciones.
 // CAFE_SOLUBLE y CAFE_GRANO reemplazan al campo "Tipo de Café".
-// El tipo de café se deriva de la categoría (dosis en máquinas: soluble=2gr, grano=8gr).
+// El tipo de café se deriva de la categoría (dosis en máquinas: soluble=2gr, grano=7gr).
 const tipoCafeDeCategoria = (categoria?: string | null): 'SOLUBLE' | 'GRANO' | null => {
   const cUp = (categoria || '').trim().toUpperCase()
   if (cUp === 'CAFE_SOLUBLE') return 'SOLUBLE'
