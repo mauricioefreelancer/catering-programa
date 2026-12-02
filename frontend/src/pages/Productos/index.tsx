@@ -23,6 +23,7 @@ import { PlusOutlined, SearchOutlined, EditOutlined, DeleteOutlined, MinusCircle
 import ModalDrawer from '../../components/common/ModalDrawer'
 import { usePermissions } from '../../hooks/usePermissions'
 import { get, post, patch, remove } from '../../api/services/api'
+import DescargarInventario from './DescargarInventario'
 import { AYUDA_EQUIVALENCIA, CATEGORIAS_INSUMO, ETIQUETA_EQUIVALENCIA, UNIDADES_COMPRA, UNIDADES_CONSUMO, compraDeCategoria, consumoDeCompra } from '../../constants/productos'
 
 const { Title } = Typography
@@ -52,6 +53,8 @@ interface Producto {
   stock_actual: number
   stock_min: number
   stock_max: number
+  activo?: boolean
+  variantes?: string[]
   receta?: Ingrediente[]
 }
 
@@ -169,6 +172,8 @@ const Productos = () => {
         stock_actual: Number(p.stockActual || p.stock_actual || 0),
         stock_min: Number(p.stockMin || p.stock_min || 0),
         stock_max: Number(p.stockMax || p.stock_max || 0),
+        activo: p.estado !== false,
+        variantes: Array.isArray(p.variantesCafe) ? p.variantesCafe : [],
       }))
       setData(mapped)
       setProveedoresList(respProv?.data || [])
@@ -363,8 +368,8 @@ const Productos = () => {
         const cat = (r.categoria_insumo || '').trim().toUpperCase()
         if (cat !== 'CAFE_SOLUBLE' && cat !== 'CAFE_GRANO') return <span style={{ color: '#bbb' }}>—</span>
         return cat === 'CAFE_SOLUBLE'
-          ? <Tag color="green">☕ Soluble · 2gr</Tag>
-          : <Tag color="geekblue">☕ Grano · 8gr</Tag>
+          ? <Tag color="green">☕ Soluble</Tag>
+          : <Tag color="geekblue">☕ Grano</Tag>
       },
     },
     { title: 'Costo Base', dataIndex: 'costo_base', key: 'costo_base', render: (v: number) => `$ ${v.toLocaleString('es-CO')}` },
@@ -427,6 +432,14 @@ const Productos = () => {
         <Space>
           <Button icon={<ReloadOutlined />} onClick={loadAll} loading={loadingTable}>Recargar</Button>
           <Input allowClear prefix={<SearchOutlined />} placeholder="Buscar nombre, código..." value={search} onChange={(e) => setSearch(e.target.value)} style={{ width: 320 }} />
+          {perm.ver && (
+            <DescargarInventario
+              productos={data}
+              proveedores={proveedoresList.map((x: any) => ({ id: Number(x.idProveedor || x.id), nombre: x.razonSocial || x.razon_social || '' }))}
+              textoInicial={search}
+              puedeVerRecetas={permRecetas.ver}
+            />
+          )}
           {perm.crear && <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>Nuevo Producto</Button>}
         </Space>
       </div>
