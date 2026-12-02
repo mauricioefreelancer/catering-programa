@@ -24,6 +24,7 @@ import {
 import { PlusOutlined, SearchOutlined, EditOutlined, DeleteOutlined, DesktopOutlined, ReloadOutlined, DownloadOutlined } from '@ant-design/icons'
 import ModalDrawer from '../../components/common/ModalDrawer'
 import CafeteraRecetas from './CafeteraRecetas'
+import DescargarInventarioMaquinas from './DescargarInventarioMaquinas'
 import { usePermissions } from '../../hooks/usePermissions'
 import { apiService } from '../../api/services/api'
 import { jsPDF } from 'jspdf'
@@ -40,6 +41,7 @@ interface Espiral {
   porcentajeCliente?: number
   productoId?: number
   productoNombre?: string
+  productoCategoria?: string
   precio_venta_cliente?: number
   lecturaInicial?: number
 }
@@ -283,6 +285,7 @@ const Maquinas = () => {
               lecturaInicial: Number(e.lecturaInicial ?? 0),
               productoId: e.idProducto,
               productoNombre: e.producto?.nombreProducto ?? e.producto?.nombre ?? '',
+              productoCategoria: e.producto?.categoriaInsumo ?? '',
               precio_venta_cliente: e.precioVentaCliente,
             }))
           : (m.espirales ?? genEspiralesVacio()),
@@ -295,6 +298,7 @@ const Maquinas = () => {
               precio_venta_cliente: b.precioVentaCliente,
               lecturaInicial: Number(b.lecturaInicial ?? 0),
               porcentajeCliente: Number(b.porcentajeCliente ?? 0),
+              varianteCafe: b.varianteCafe ?? null,
             }))
           : (m.botonesNRQ ?? genBotonesVacio()),
       }))
@@ -933,6 +937,7 @@ const Maquinas = () => {
         <Space>
           <Button icon={<ReloadOutlined spin={fetching} />} onClick={loadData}>Recargar</Button>
           <Input allowClear prefix={<SearchOutlined />} placeholder="Buscar serial, marca..." value={search} onChange={(e) => setSearch(e.target.value)} style={{ width: 320 }} />
+          {perm.ver && <DescargarInventarioMaquinas maquinas={data as any} />}
           {perm.crear && <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>Nueva Máquina</Button>}
         </Space>
       </div>
