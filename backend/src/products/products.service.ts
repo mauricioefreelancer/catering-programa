@@ -207,7 +207,15 @@ export class ProductsService {
     if (p.tipoProducto === 'DOSIFICADO') {
       throw new BadRequestException('No se puede eliminar un producto DOSIFICADO: son productos fijos parametrizados con fórmulas internas (recetas) del sistema.');
     }
-    return this.prisma.productos.delete({ where: { idProducto: id } });
+    return this.prisma.$transaction(async tx => {
+      await bloquearCostos(tx);
+      const eliminado = await tx.productos.delete({ where: { idProducto: id } });
+      // Sin este recálculo, los terminados conservaban el costo del insumo borrado.
+      if (eliminado.tipoProducto === 'MATERIA_PRIMA' && eliminado.categoriaInsumo) {
+        await recalcularPorMateriasPrimas(tx, [], [eliminado.categoriaInsumo]);
+      }
+      return eliminado;
+    });
   }
 
   async addReceta(_idProducto: number, _dto: CreateRecetaDto): Promise<never> {
