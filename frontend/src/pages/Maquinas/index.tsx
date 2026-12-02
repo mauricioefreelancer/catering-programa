@@ -322,7 +322,7 @@ const Maquinas = () => {
   const filtered = useMemo(() => {
     if (!search) return data
     const s = search.toLowerCase()
-    return data.filter((c) => c.serial.toLowerCase().includes(s) || c.marca.toLowerCase().includes(s) || c.clienteNombre.toLowerCase().includes(s))
+    return data.filter((c) => c.serial.toLowerCase().includes(s) || c.serial.toLowerCase().includes(s.replace(/[^0-9a-z]/g, '')) || c.marca.toLowerCase().includes(s) || c.clienteNombre.toLowerCase().includes(s))
   }, [data, search])
 
   const resetDrawer = () => {
@@ -980,7 +980,7 @@ const Maquinas = () => {
               children: (
                 <>
                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-                    <Form.Item name="serial" label="Serial" rules={[{ required: true }]}><Input prefix={<DesktopOutlined />} /></Form.Item>
+                    <Form.Item name="serial" label="Serial" rules={[{ required: true }]} normalize={(v) => String(v ?? '').replace(/[^0-9A-Za-z]/g, '')} extra="Solo letras y números, sin guiones ni comas"><Input prefix={<DesktopOutlined />} /></Form.Item>
                     <Form.Item name="marca" label="Marca" rules={[{ required: true }]}><Input /></Form.Item>
                   </div>
                   <Form.Item name="zona" label="Ubicación / Zona" rules={[{ required: true }]}><Input placeholder="Ej: Piso 3 - Cafetería" /></Form.Item>

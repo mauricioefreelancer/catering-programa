@@ -71,7 +71,7 @@ const ETIQUETA_VARIANTE: Record<string, string> = { GRANO: 'Grano', SOLUBLE: 'So
 export function filtrarMaquinas(data: MaquinaInventario[], f: FiltrosMaquinas): MaquinaInventario[] {
   const t = f.texto.trim().toLowerCase()
   return data.filter((m) => {
-    if (t && !(m.serial || '').toLowerCase().includes(t)) return false
+    if (t && !(m.serial || '').toLowerCase().includes(t.replace(/[^0-9a-z]/g, ''))) return false
     if (f.marcas.length && !f.marcas.includes(m.marca || '')) return false
     if (f.tipos.length && !f.tipos.includes(m.tipo)) return false
     if (f.clientes.length && !f.clientes.includes(Number(m.clienteId))) return false

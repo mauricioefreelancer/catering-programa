@@ -1,4 +1,5 @@
 import { Injectable, NotFoundException, BadRequestException, ConflictException } from '@nestjs/common';
+import { normalizarSerial } from '../common/serial';
 import { PrismaService } from '../prisma/prisma.service';
 import { esVarianteCafe, VarianteCafe } from '../common/receta-cafe';
 import { categoriasMaquina, completarRecetasBotones, reconstruirRecetaBoton, variantesDisponibles } from '../recetas-cafe/receta-boton.db';
@@ -42,6 +43,8 @@ export class MachinesService {
     if (query.search) {
       where.OR = [
         { serial: { contains: query.search, mode: 'insensitive' } },
+        ...(normalizarSerial(query.search) && normalizarSerial(query.search) !== query.search
+          ? [{ serial: { contains: normalizarSerial(query.search), mode: 'insensitive' as const } }] : []),
         { ubicacionEsp: { contains: query.search, mode: 'insensitive' } },
       ];
     }
@@ -106,6 +109,8 @@ export class MachinesService {
 
   async create(dto: CreateMaquinaDto, userId?: number | null, clientIp?: string | null) {
     const data: any = { ...dto };
+    data.serial = normalizarSerial(dto.serial);
+    if (!data.serial) throw new BadRequestException('El serial debe tener al menos una letra o un número');
     if (dto.tipo) data.tipo = tipoCanonico(dto.tipo);
     if (dto.fechaInstalacion) data.fechaInstalacion = new Date(dto.fechaInstalacion);
     if (dto.fechaInicioFacturacion !== undefined) {
@@ -129,6 +134,10 @@ export class MachinesService {
     // El valor anterior de medios de pago ANTES de aplicar el cambio
     const antesMP = previa.mediosPago ?? null;
     const data: any = { ...dto };
+    if (dto.serial !== undefined) {
+      data.serial = normalizarSerial(dto.serial);
+      if (!data.serial) throw new BadRequestException('El serial debe tener al menos una letra o un número');
+    }
     if (dto.tipo) data.tipo = tipoCanonico(dto.tipo);
     if (data.tipo && data.tipo !== previa.tipo) {
       const [espirales, botones] = await Promise.all([
