@@ -64,6 +64,16 @@ const Precios = () => {
   const [openCrear, setOpenCrear] = useState(false)
   const [crearLoading, setCrearLoading] = useState(false)
   const [crearForm] = Form.useForm()
+  const crearCliente = Form.useWatch('idCliente', crearForm)
+  // Un producto solo puede tener UN precio por cliente: se muestran los que ya tiene asignados.
+  const preciosDelCliente = useMemo(() => {
+    const m = new Map<number, number>()
+    if (crearCliente != null) data.filter((p) => p.clienteId === crearCliente).forEach((p) => m.set(Number(p.productoId), p.precio_venta))
+    return m
+  }, [data, crearCliente])
+  const yaAsignado = (productoId: number) => preciosDelCliente.get(Number(productoId))
+  const mensajeYaAsignado = (productoId: number) =>
+    `Ese producto ya tiene un valor asignado a este cliente ($ ${Number(yaAsignado(productoId)).toLocaleString('es-CO')}). Edite el precio existente en la lista.`
   const perm = usePermissions('precios')
 
   const loadData = useCallback(async () => {
@@ -432,10 +442,22 @@ const Precios = () => {
               {clientes.map((c) => <Option key={c.id} value={c.id}>{c.razonSocial || c.nombre || `Cliente #${c.id}`}</Option>)}
             </Select>
           </Form.Item>
-          <Form.Item name="idProducto" label="Producto" rules={[{ required: true, message: 'Seleccione el producto' }]}>
-            <Select showSearch placeholder="Seleccione el producto" optionFilterProp="children">
-              {productos.map((p) => <Option key={p.id} value={p.id}>{p.nombreProducto || p.nombre || `Producto #${p.id}`}</Option>)}
-            </Select>
+          <Form.Item
+            name="idProducto" label="Producto" dependencies={['idCliente']}
+            rules={[
+              { required: true, message: 'Seleccione el producto' },
+              ({ getFieldValue }) => ({
+                validator: (_, v) => (v != null && getFieldValue('idCliente') != null && yaAsignado(v) !== undefined
+                  ? Promise.reject(new Error(mensajeYaAsignado(v))) : Promise.resolve()),
+              }),
+            ]}
+          >
+            <Select showSearch placeholder="Seleccione el producto" optionFilterProp="label"
+              options={productos.map((p) => {
+                const ya = yaAsignado(p.id)
+                const nombre = p.nombreProducto || p.nombre || `Producto #${p.id}`
+                return { value: p.id, label: ya !== undefined ? `${nombre} — ya asignado ($ ${Number(ya).toLocaleString('es-CO')})` : nombre, disabled: ya !== undefined }
+              })} />
           </Form.Item>
           <Form.Item name="precioVenta" label="Precio de Venta" rules={[{ required: true, message: 'Ingrese el precio de venta' }]}>
             <InputNumber style={{ width: '100%' }} min={0} step={100} prefix="$" />

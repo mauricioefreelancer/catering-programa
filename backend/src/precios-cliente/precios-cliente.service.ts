@@ -37,6 +37,16 @@ export class PreciosClienteService {
   async create(dto: CreatePrecioClienteDto) {
     const producto = await this.prisma.productos.findUnique({ where: { idProducto: dto.idProducto } });
     if (!producto) throw new NotFoundException('Producto no encontrado');
+    // Un producto solo puede tener UN precio por cliente.
+    const existente = await this.prisma.preciosCliente.findFirst({
+      where: { idCliente: dto.idCliente, idProducto: dto.idProducto },
+      select: { precioVenta: true },
+    });
+    if (existente) {
+      throw new BadRequestException(
+        `El producto "${producto.nombreProducto}" ya tiene un valor asignado a este cliente ($ ${Number(existente.precioVenta).toLocaleString('es-CO')}). Edite el precio existente en lugar de crear otro.`,
+      );
+    }
     const margen = dto.precioVenta > 0
       ? ((dto.precioVenta - Number(producto.costoBase)) / dto.precioVenta) * 100
       : 0;
@@ -54,7 +64,7 @@ export class PreciosClienteService {
       });
     } catch (e: any) {
       if (e?.code === 'P2002') {
-        throw new BadRequestException('Ya existe un precio asignado para ese cliente y producto. Seleccione otro o edite el existente.');
+        throw new BadRequestException(`El producto "${producto.nombreProducto}" ya tiene un valor asignado a este cliente. Edite el precio existente en lugar de crear otro.`);
       }
       throw new BadRequestException(`Error al crear precio: ${e?.message || 'ver log'} (meta: ${JSON.stringify(e?.meta || {})})`);
     }
