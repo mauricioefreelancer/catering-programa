@@ -221,6 +221,8 @@ const Maquinas = () => {
   const [fetching, setFetching] = useState(true)
   const [initialLoading, setInitialLoading] = useState(true)
   const [search, setSearch] = useState('')
+  const [fTipo, setFTipo] = useState<string | null>(null)
+  const [fOperador, setFOperador] = useState<number | null>(null)
   const [open, setOpen] = useState(false)
   const [editing, setEditing] = useState<Maquina | null>(null)
   // Tipo de máquina y de negociación que se está eligiendo en el formulario (también al crear una nueva):
@@ -320,10 +322,21 @@ const Maquinas = () => {
   }, [loadData])
 
   const filtered = useMemo(() => {
-    if (!search) return data
     const s = search.toLowerCase()
-    return data.filter((c) => c.serial.toLowerCase().includes(s) || c.serial.toLowerCase().includes(s.replace(/[^0-9a-z]/g, '')) || c.marca.toLowerCase().includes(s) || c.clienteNombre.toLowerCase().includes(s))
-  }, [data, search])
+    return data.filter((c) => {
+      if (fTipo && c.tipo !== fTipo) return false
+      if (fOperador != null && (fOperador === -1 ? !!c.operadorId : Number(c.operadorId) !== fOperador)) return false
+      if (!s) return true
+      return c.serial.toLowerCase().includes(s) || c.serial.toLowerCase().includes(s.replace(/[^0-9a-z]/g, '')) || c.marca.toLowerCase().includes(s) || c.clienteNombre.toLowerCase().includes(s)
+    })
+  }, [data, search, fTipo, fOperador])
+
+  // Operadores que realmente tienen máquinas en la lista.
+  const operadoresFiltro = useMemo(() => {
+    const m = new Map<number, string>()
+    data.forEach((d) => { if (d.operadorId) m.set(Number(d.operadorId), d.operadorNombre || `Operador ${d.operadorId}`) })
+    return [...m].sort((a, b) => a[1].localeCompare(b[1], 'es')).map(([value, label]) => ({ value, label }))
+  }, [data])
 
   const resetDrawer = () => {
     setEditing(null)
@@ -936,7 +949,11 @@ const Maquinas = () => {
         <Title level={4} style={{ margin: 0 }}>Máquinas Vending</Title>
         <Space>
           <Button icon={<ReloadOutlined spin={fetching} />} onClick={loadData}>Recargar</Button>
-          <Input allowClear prefix={<SearchOutlined />} placeholder="Buscar serial, marca..." value={search} onChange={(e) => setSearch(e.target.value)} style={{ width: 320 }} />
+          <Input allowClear prefix={<SearchOutlined />} placeholder="Buscar serial, marca..." value={search} onChange={(e) => setSearch(e.target.value)} style={{ width: 260 }} />
+          <Select allowClear placeholder="Tipo" value={fTipo} onChange={(v) => setFTipo(v ?? null)} style={{ width: 130 }}
+            options={[{ value: 'SNACK', label: 'Snacks' }, { value: 'CAFE', label: 'Café' }]} />
+          <Select allowClear showSearch optionFilterProp="label" placeholder="Operador" value={fOperador} onChange={(v) => setFOperador(v ?? null)} style={{ width: 200 }}
+            options={[{ value: -1, label: 'Sin operador' }, ...operadoresFiltro]} />
           {perm.ver && <DescargarInventarioMaquinas maquinas={data as any} />}
           {perm.crear && <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>Nueva Máquina</Button>}
         </Space>
