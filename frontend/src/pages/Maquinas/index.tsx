@@ -945,19 +945,19 @@ const Maquinas = () => {
 
   return (
     <div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16, flexWrap: 'wrap', gap: 12 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, flexWrap: 'wrap', gap: 12 }}>
         <Title level={4} style={{ margin: 0 }}>Máquinas Vending</Title>
-        <Space>
-          <Button icon={<ReloadOutlined spin={fetching} />} onClick={loadData}>Recargar</Button>
-          <Input allowClear prefix={<SearchOutlined />} placeholder="Buscar serial, marca..." value={search} onChange={(e) => setSearch(e.target.value)} style={{ width: 260 }} />
-          <Select allowClear placeholder="Tipo" value={fTipo} onChange={(v) => setFTipo(v ?? null)} style={{ width: 130 }}
-            options={[{ value: 'SNACK', label: 'Snacks' }, { value: 'CAFE', label: 'Café' }]} />
-          <Select allowClear showSearch optionFilterProp="label" placeholder="Operador" value={fOperador} onChange={(v) => setFOperador(v ?? null)} style={{ width: 200 }}
-            options={[{ value: -1, label: 'Sin operador' }, ...operadoresFiltro]} />
-          {perm.ver && <DescargarInventarioMaquinas maquinas={data as any} />}
-          {perm.crear && <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>Nueva Máquina</Button>}
-        </Space>
+        {perm.crear && <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>Nueva Máquina</Button>}
       </div>
+      <Space wrap style={{ marginBottom: 16 }}>
+        <Button icon={<ReloadOutlined spin={fetching} />} onClick={loadData}>Recargar</Button>
+        <Input allowClear prefix={<SearchOutlined />} placeholder="Buscar serial, marca..." value={search} onChange={(e) => setSearch(e.target.value)} style={{ width: 260 }} />
+        <Select allowClear placeholder="Tipo" value={fTipo} onChange={(v) => setFTipo(v ?? null)} style={{ width: 130 }}
+          options={[{ value: 'SNACK', label: 'Snacks' }, { value: 'CAFE', label: 'Café' }]} />
+        <Select allowClear showSearch optionFilterProp="label" placeholder="Operador" value={fOperador} onChange={(v) => setFOperador(v ?? null)} style={{ width: 200 }}
+          options={[{ value: -1, label: 'Sin operador' }, ...operadoresFiltro]} />
+        {perm.ver && <DescargarInventarioMaquinas maquinas={data as any} />}
+      </Space>
       <Spin spinning={initialLoading}>
         <Table rowKey="id" dataSource={filtered} columns={columns} pagination={{ pageSize: 10, showTotal: (t) => `Total ${t} máquinas` }} scroll={{ x: 1100 }} />
       </Spin>
