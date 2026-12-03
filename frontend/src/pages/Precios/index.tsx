@@ -155,19 +155,22 @@ const Precios = () => {
     }
   }
 
+  // Margen sobre el precio de venta, igual que el que calcula el servidor: (precio - costo base) / precio.
+  // El servidor marca alerta de margen por debajo de 30 %.
+  const margenDe = (pv: number, ct: number) => (pv > 0 ? ((pv - ct) / pv) * 100 : 0)
   const margenColor = (pv: number, ct: number) => {
     if (ct === 0) return 'default'
-    const m = (pv - ct) / ct
-    if (m < 0.05) return 'red'
-    if (m < 0.15) return 'gold'
+    const m = margenDe(pv, ct)
+    if (m < 15) return 'red'
+    if (m < 30) return 'gold'
     return 'green'
   }
 
   const rowBg = (pv: number, ct: number) => {
     if (ct === 0) return ''
-    const m = (pv - ct) / ct
-    if (m < 0.05) return { background: 'rgba(255, 77, 79, 0.12)' }
-    if (m < 0.15) return { background: 'rgba(250, 173, 20, 0.15)' }
+    const m = margenDe(pv, ct)
+    if (m < 15) return { background: 'rgba(255, 77, 79, 0.12)' }
+    if (m < 30) return { background: 'rgba(250, 173, 20, 0.15)' }
     return {}
   }
 
@@ -274,7 +277,7 @@ const Precios = () => {
       key: 'm',
       width: 110,
       render: (_: any, r: Precio) => {
-        const m = ((r.precio_venta - r.costo_total) / (r.costo_total || 1)) * 100
+        const m = margenDe(r.precio_venta, r.costo_total)
         return <Tag color={margenColor(r.precio_venta, r.costo_total)}>{m.toFixed(1)}%</Tag>
       },
     },
@@ -318,9 +321,9 @@ const Precios = () => {
           message="Leyenda márgenes:"
           description={
             <Space>
-              <Tag color="green">≥ 15% (Saludable)</Tag>
-              <Tag color="gold">5% - 15% (Bajo)</Tag>
-              <Tag color="red">{`< 5% (Crítico - fila resaltada)`}</Tag>
+              <Tag color="green">≥ 30% (Saludable)</Tag>
+              <Tag color="gold">15% - 30% (Bajo, con alerta)</Tag>
+              <Tag color="red">{`< 15% (Crítico - fila resaltada)`}</Tag>
             </Space>
           }
           style={{ marginBottom: 12 }}
