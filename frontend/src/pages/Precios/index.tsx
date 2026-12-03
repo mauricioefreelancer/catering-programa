@@ -20,6 +20,7 @@ import {
 import { PlusOutlined, SearchOutlined, SaveOutlined, RiseOutlined, ReloadOutlined, EditOutlined } from '@ant-design/icons'
 import { usePermissions } from '../../hooks/usePermissions'
 import { apiService } from '../../api/services/api'
+import DescargarInventarioPrecios from './DescargarInventarioPrecios'
 
 const { Title } = Typography
 const { Option } = Select
@@ -32,6 +33,13 @@ interface Precio {
   productoNombre: string
   costo_total: number // costo base sin IVA: los precios de venta se manejan sin IVA
   precio_venta: number
+  // Solo para el informe descargable
+  clienteNit?: string
+  codigo?: string
+  tipo?: string
+  proveedor?: string
+  ipc?: number
+  actualizado?: string | null
 }
 
 interface Cliente {
@@ -97,7 +105,8 @@ const Precios = () => {
         // pero si la BD ya tiene filas repetidas de versiones viejas, se muestran todas).
         if (acc.some((x) => x.clienteId === p.idCliente && x.productoId === p.idProducto)) return acc;
         const cli = p.cliente || clientesData.find((c: any) => Number(c.idCliente ?? c.id) === Number(p.idCliente))
-        const prod = p.producto || productosData.find((pr: any) => Number(pr.idProducto ?? pr.id) === Number(p.idProducto))
+        const prodCompleto = productosData.find((pr: any) => Number(pr.idProducto ?? pr.id) === Number(p.idProducto))
+        const prod = p.producto || prodCompleto
         acc.push({
           id: p.idPrecio ?? p.idPrecioCliente ?? p.id,
           clienteId: p.idCliente,
@@ -106,6 +115,12 @@ const Precios = () => {
           productoNombre: prod?.nombreProducto || prod?.nombre || `Producto #${p.idProducto}`,
           costo_total: Number(prod?.costoBase ?? p.costoBase ?? p.costo_base ?? 0),
           precio_venta: Number(p.precioVenta ?? p.precio_venta ?? 0),
+          clienteNit: cli?.nit ? String(cli.nit) : '',
+          codigo: prod?.codigoBarras ?? '',
+          tipo: prod?.tipoProducto ?? '',
+          proveedor: prodCompleto?.proveedor?.razonSocial ?? '',
+          ipc: Number(p.aumentoIpc ?? 0),
+          actualizado: p.fechaUltimaActualizacion ? String(p.fechaUltimaActualizacion).slice(0, 10) : null,
         })
         return acc
       }, [])
@@ -296,6 +311,7 @@ const Precios = () => {
           <Select allowClear placeholder="Filtrar Producto" value={fProducto} onChange={(v) => setFProducto(v)} style={{ width: 240 }}>
             {productos.map((p) => <Option key={p.id} value={p.id}>{p.nombreProducto || p.nombre || `Producto #${p.id}`}</Option>)}
           </Select>
+          {perm.ver && <DescargarInventarioPrecios precios={data} />}
           {perm.crear && (
             <>
               <Button type="primary" icon={<PlusOutlined />} onClick={() => { setOpenCrear(true); crearForm.resetFields(); crearForm.setFieldsValue({ idCliente: fCliente ?? undefined }) }}>
