@@ -22,6 +22,12 @@ export function pendientePedido(sugerido: number, despachado: number): number {
   return Math.max(0, sugerido - despachado);
 }
 
+/** Lo que falta por despachar de un pedido: lo sugerido menos lo ya enviado, sin pasar de lo que cabe en el espiral. */
+export function pendienteDespachable(p: { sugerido: number; acumulado: number; capacidad: number; fisico: number }) {
+  const cupo = Math.max(0, p.capacidad - p.fisico - p.acumulado);
+  return Math.min(pendientePedido(p.sugerido, p.acumulado), cupo);
+}
+
 export function calcularDespacho(p: {
   sugerido: number;
   acumulado: number;

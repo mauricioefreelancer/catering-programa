@@ -22,6 +22,10 @@ export class DespachosController {
   @Permissions('despachos', 'crear')
   create(@Body() dto: CreateDespachoDto, @Req() req: any) { return this.srv.create(dto, usuarioSesion(req)); }
 
+  @Get('despachos/tirilla/:idVisita')
+  @Permissions('despachos', 'ver')
+  tirilla(@Param('idVisita') idVisita: string) { return this.srv.tirilla(+idVisita); }
+
   @Get('despachos/historial')
   @Permissions('despachos', 'ver')
   historial(@Query() q: { skip?: string; take?: string; fechaDesde?: string; fechaHasta?: string; idProducto?: string }) { return this.srv.historial(q); }

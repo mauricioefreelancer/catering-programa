@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Alert, Button, Card, DatePicker, Form, Input, InputNumber, Modal, Select, Space, Table, Tag, Typography, message } from 'antd'
-import { ReloadOutlined, StopOutlined } from '@ant-design/icons'
+import { FileTextOutlined, ReloadOutlined, StopOutlined } from '@ant-design/icons'
 import dayjs from 'dayjs'
 import { usePermissions } from '../../hooks/usePermissions'
 import { apiService } from '../../api/services/api'
+import { descargarTirilla } from '../../utils/tirillaDespacho'
 
 const { Text } = Typography
 const { RangePicker } = DatePicker
@@ -69,8 +70,17 @@ export function HistorialDespachos() {
               : r.anulado ? <Tag color="red">Anulado</Tag> : <Tag color="green">Vigente</Tag>,
           },
           {
-            title: 'Acciones', width: 110, render: (_: any, r: any) => perm.eliminar && r.cantidad > 0 && !r.anulado && !r.anulaA
-              ? <Button size="small" danger icon={<StopOutlined />} onClick={() => { setMotivo(''); setObjetivo(r) }}>Anular</Button> : null,
+            title: 'Acciones', width: 230, render: (_: any, r: any) => (
+              <Space>
+                {r.idVisita && (
+                  <Button size="small" icon={<FileTextOutlined />} onClick={async () => {
+                    try { await descargarTirilla(r.idVisita) } catch (e: any) { message.error(errorDe(e)) }
+                  }}>Tirilla</Button>
+                )}
+                {perm.eliminar && r.cantidad > 0 && !r.anulado && !r.anulaA
+                  ? <Button size="small" danger icon={<StopOutlined />} onClick={() => { setMotivo(''); setObjetivo(r) }}>Anular</Button> : null}
+              </Space>
+            ),
           },
         ]}
       />

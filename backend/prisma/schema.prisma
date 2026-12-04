@@ -460,6 +460,9 @@ model DespachosBodega {
   stockDespues   Int                       @default(0) @map("Stock_Despues")
   // Fila compensatoria: si es una anulación, apunta al despacho que anula (cantidad negativa).
   idDespachoAnulado Int?                   @unique @map("ID_Despacho_Anulado")
+  // Precio de venta del cliente al momento del despacho y valor (cantidad × precio, sin IVA). Solo snacks.
+  precioUnitario   Decimal?                 @map("Precio_Unitario") @db.Decimal(18, 2)
+  valor            Decimal                  @default(0) @map("Valor") @db.Decimal(18, 2)
 
   pedido  PedidosOperador @relation(fields: [idPedido], references: [idPedido], onDelete: Restrict, onUpdate: Cascade)
   usuario UsuariosSistema @relation(fields: [idUsuario], references: [idUsuario], onDelete: Restrict, onUpdate: Cascade)
@@ -481,6 +484,8 @@ model VentasPorVisita {
   nrActual        BigInt                    @default(0) @map("NR_Actual")
   totalVendido    Decimal                   @default(0) @map("Total_Vendido") @db.Decimal(18, 2)
   totalDespachado Decimal                   @default(0) @map("Total_Despachado") @db.Decimal(18, 2)
+  /// Valor realmente despachado (Σ cantidad × precio de venta del cliente al despachar, sin IVA). Solo snacks.
+  valorDespachado Decimal                   @default(0) @map("Valor_Despachado") @db.Decimal(18, 2)
   totalVendidoProductos Decimal            @default(0) @map("Total_Vendido_Productos") @db.Decimal(18, 2)
   /// Obsoleto; se conserva para el historial.
   unidadesNrProducto BigInt? @map("Unidades_NR_Producto")

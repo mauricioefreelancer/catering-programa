@@ -2,7 +2,7 @@ import { Injectable, NotFoundException, BadRequestException } from '@nestjs/comm
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateDespachoDto } from './dto/despacho.dto';
 import { DespachosBodega, Prisma } from '@prisma/client';
-import { calcularDespacho, EstadoPedido, PEDIDOS_ABIERTOS } from '../common/reposicion';
+import { calcularDespacho, EstadoPedido, PEDIDOS_ABIERTOS, pendienteDespachable } from '../common/reposicion';
 import { contextoMovimiento } from '../common/movimiento-inventario';
 import { paginar } from '../common/paginacion';
 import { rangoColombia } from '../common/fecha-colombia';
@@ -14,17 +14,19 @@ export class DespachosService {
 
   async pendientes() {
     const raw: any = await this.prisma.$queryRaw`
-      SELECT p.*, m."Serial", m."Ubicacion_Esp", o."Nombre_Completo", pr."Nombre_Producto",
+      SELECT p.*, m."Serial", m."Ubicacion_Esp", m."Tipo" AS "tipoMaquina", c."Razon_Social" AS "clienteNombre",
+             o."Nombre_Completo", pr."Nombre_Producto", mp."Espiral_Codigo" AS "espiralCodigo",
              mp."Capacidad_Max" as "capacidadMax",
              COALESCE(SUM(d."Cant_Despachada"), 0) as total_despachado
       FROM public."PEDIDOS_OPERADOR" p
       LEFT JOIN public."MAQUINAS_Y_TIENDAS" m ON p."ID_Maquina" = m."ID_Maquina"
+      LEFT JOIN public."CLIENTES" c ON m."ID_Cliente" = c."ID_Cliente"
       LEFT JOIN public."OPERADORES" o ON p."ID_Operador" = o."ID_Operador"
       LEFT JOIN public."PRODUCTOS" pr ON p."ID_Producto" = pr."ID_Producto"
       LEFT JOIN public."MAPA_MATERIA_PRIMA" mp ON p."ID_Mapa_MP" = mp."ID_Mapa_MP"
       LEFT JOIN public."DESPACHOS_BODEGA" d ON p."ID_Pedido" = d."ID_Pedido"
       WHERE p."Estado" IN ('PENDIENTE', 'PARCIAL')
-      GROUP BY p."ID_Pedido", m."Serial", m."Ubicacion_Esp", o."Nombre_Completo", pr."Nombre_Producto", mp."Capacidad_Max"
+      GROUP BY p."ID_Pedido", m."Serial", m."Ubicacion_Esp", m."Tipo", c."Razon_Social", o."Nombre_Completo", pr."Nombre_Producto", mp."Espiral_Codigo", mp."Capacidad_Max"
       ORDER BY p."Fecha_Hora" ASC
     `;
     return Array.isArray(raw) ? raw : (raw?.value ?? []);
@@ -84,10 +86,33 @@ export class DespachosService {
           ) ORDER BY "ID_Producto" FOR UPDATE
         `;
         const result: DespachosBodega[] = [];
+        const noDespachados: { idPedido: number; producto: string; motivo: string }[] = [];
+        // Snacks: el pedido de una máquina sale COMPLETO o no sale (sin partes ni pendientes que se acumulen).
+        const cargados = await tx.pedidosOperador.findMany({
+          where: { idPedido: { in: ids } },
+          include: { maquina: { select: { tipo: true, idCliente: true, serial: true } } },
+        });
+        const esSnackPedido = (p: { maquina: { tipo: string } }) => p.maquina.tipo !== 'CAFE';
+        const visitasSnack = [...new Set(cargados.filter(esSnackPedido).map(p => p.idGrupo).filter((g): g is number => g != null))];
+        for (const gid of visitasSnack) {
+          const abiertos = await tx.pedidosOperador.findMany({ where: { idGrupo: gid, estado: { in: [...PEDIDOS_ABIERTOS] } }, select: { idPedido: true } });
+          const faltan = abiertos.filter(a => !ids.includes(a.idPedido));
+          if (faltan.length) {
+            const serial = cargados.find(p => p.idGrupo === gid)?.maquina.serial;
+            throw new BadRequestException(`El pedido de la máquina ${serial} debe despacharse completo: faltan ${faltan.length} línea(s) por incluir.`);
+          }
+        }
+        const idsClientes = [...new Set(cargados.filter(esSnackPedido).map(p => p.maquina.idCliente).filter((c): c is number => c != null))];
+        const idsProductos = [...new Set(cargados.filter(esSnackPedido).map(p => p.idProducto))];
+        const preciosLista = idsClientes.length && idsProductos.length
+          ? await tx.preciosCliente.findMany({ where: { idCliente: { in: idsClientes }, idProducto: { in: idsProductos } }, select: { idCliente: true, idProducto: true, precioVenta: true } })
+          : [];
+        const precioDe = (idCliente: number | null, idProducto: number) =>
+          idCliente == null ? undefined : preciosLista.find(x => x.idCliente === idCliente && x.idProducto === idProducto)?.precioVenta;
         for (const item of dto.items) {
           const pedido = await tx.pedidosOperador.findUnique({
             where: { idPedido: item.idPedido },
-            include: { producto: true, mapaMp: true },
+            include: { producto: true, mapaMp: true, maquina: { select: { tipo: true, idCliente: true } } },
           });
           if (!pedido) throw new NotFoundException(`Pedido ${item.idPedido} no encontrado`);
           if (!PEDIDOS_ABIERTOS.some(estado => estado === pedido.estado)) {
@@ -102,15 +127,38 @@ export class DespachosService {
             where: { idPedido: pedido.idPedido }, _sum: { cantDespachada: true },
           });
           const stock = pedido.producto.stockActual;
-          const { cantidad, pendiente, estado } = calcularDespacho({
-            sugerido: pedido.cantSugerida,
-            acumulado: _sum.cantDespachada ?? 0,
-            capacidad: pedido.mapaMp?.capacidadMax ?? 0,
-            fisico: pedido.fisicoDigitado,
-            stock,
-            solicitado: item.cantDespachada,
-            noReponer,
-          });
+          const esSnack = pedido.maquina.tipo !== 'CAFE';
+          let cantidad: number; let pendiente: number; let estado: EstadoPedido;
+          let sinStock = false;
+          let motivoSinStock: string | null = null;
+          if (esSnack) {
+            // Todo o nada: se despacha la cantidad completa o no se despacha (y no queda pendiente).
+            const completo = pendienteDespachable({
+              sugerido: pedido.cantSugerida, acumulado: _sum.cantDespachada ?? 0,
+              capacidad: pedido.mapaMp?.capacidadMax ?? 0, fisico: pedido.fisicoDigitado,
+            });
+            const pedido_ = item.cantDespachada ?? completo;
+            if (!noReponer && pedido_ !== 0 && pedido_ !== completo) {
+              throw new BadRequestException(`${pedido.producto.nombreProducto}: el pedido no puede salir por partes (pide ${completo}, se indicó ${pedido_}). Despáchelo completo o márquelo como no despachar.`);
+            }
+            if (noReponer || pedido_ === 0) { cantidad = 0; estado = completo === 0 && !noReponer ? EstadoPedido.APROBADO : EstadoPedido.NO_REPONER; }
+            else if (stock < completo) { cantidad = 0; estado = EstadoPedido.NO_REPONER; sinStock = true; motivoSinStock = `Sin stock suficiente (hay ${stock}, pedía ${completo})`; }
+            else { cantidad = completo; estado = EstadoPedido.APROBADO; }
+            pendiente = 0;
+            if (sinStock) noDespachados.push({ idPedido: pedido.idPedido, producto: pedido.producto.nombreProducto, motivo: motivoSinStock! });
+            else if (cantidad === 0 && estado === EstadoPedido.NO_REPONER) noDespachados.push({ idPedido: pedido.idPedido, producto: pedido.producto.nombreProducto, motivo: 'No se despacha' });
+          } else {
+            ({ cantidad, pendiente, estado } = calcularDespacho({
+              sugerido: pedido.cantSugerida,
+              acumulado: _sum.cantDespachada ?? 0,
+              capacidad: pedido.mapaMp?.capacidadMax ?? 0,
+              fisico: pedido.fisicoDigitado,
+              stock,
+              solicitado: item.cantDespachada,
+              noReponer,
+            }));
+          }
+          const noReponerEf = noReponer || sinStock || (esSnack && cantidad === 0 && estado === EstadoPedido.NO_REPONER);
           let stockDespues = stock;
           if (cantidad > 0) {
             await contextoMovimiento(tx, { usuario: userId, tipo: 'DESPACHO', refTipo: 'PEDIDO', refId: pedido.idPedido, motivo: null });
@@ -126,7 +174,9 @@ export class DespachosService {
             where: { idPedido: pedido.idPedido },
             data: { estado },
           });
-          if (cantidad === 0 && pendiente === 0 && !noReponer) continue;
+          if (cantidad === 0 && pendiente === 0 && !noReponerEf) continue;
+          // Valor a precio de venta del cliente (sin IVA) guardado al despachar; sin precio vale 0 y no se estima con el costo.
+          const precio = esSnack && pedido.producto.tipoProducto === 'ESTANDAR' ? precioDe(pedido.maquina.idCliente, pedido.idProducto) : undefined;
 
           const desp = await tx.despachosBodega.create({
             data: {
@@ -134,7 +184,9 @@ export class DespachosService {
               idUsuario: userId,
               cantDespachada: cantidad,
               pendienteDesp: pendiente,
-              observaciones: item.observaciones ?? (noReponer ? 'No reponer' : stock === 0 ? 'Sin stock' : null),
+              precioUnitario: precio ?? null,
+              valor: precio == null ? new Prisma.Decimal(0) : new Prisma.Decimal(precio).mul(cantidad),
+              observaciones: sinStock ? motivoSinStock : item.observaciones ?? (noReponer ? 'No reponer' : stock === 0 ? 'Sin stock' : null),
               idMapaMp: pedido.idMapaMp ?? null,
               stockAntes: stockDespues + cantidad,
               stockDespues,
@@ -151,7 +203,8 @@ export class DespachosService {
             data: { estado: 'DESPACHADA' },
           });
         }
-        return { despachos: result, total: result.length };
+        for (const v of visitas) await this.guardarValorVisita(tx, v.idVisita);
+        return { despachos: result, total: result.length, visitas: visitas.map(v => v.idVisita), noDespachados };
       },
       // Aumenta los timeouts de la transacción interactiva:
       // - `timeout`: duración máxima de la transacción (default 5000 ms) → 60 s
@@ -159,6 +212,67 @@ export class DespachosService {
       { timeout: 60000, maxWait: 30000 },
     );
   }
+  /** Guarda en la visita el valor realmente despachado (suma neta de sus despachos, con anulaciones). */
+  private async guardarValorVisita(tx: Prisma.TransactionClient, idVisita: number) {
+    const { _sum } = await tx.despachosBodega.aggregate({ where: { pedido: { idGrupo: idVisita } }, _sum: { valor: true } });
+    await tx.ventasPorVisita.updateMany({ where: { idGrupo: idVisita }, data: { valorDespachado: _sum.valor ?? new Prisma.Decimal(0) } });
+  }
+
+  /** Datos de la tirilla de despacho de una visita (máquina): lo que salió de bodega y lo que no. */
+  async tirilla(idVisita: number) {
+    const visita = await this.prisma.visitas.findUnique({
+      where: { idVisita },
+      include: {
+        maquina: { select: { serial: true, tipo: true, ubicacionEsp: true } },
+        cliente: { select: { razonSocial: true } },
+        operador: { select: { nombreCompleto: true } },
+        pedidos: {
+          include: {
+            producto: { select: { nombreProducto: true, tipoProducto: true } },
+            mapaMp: { select: { espiralCodigo: true } },
+            despachosBodega: { orderBy: { idDespacho: 'asc' }, include: { usuario: { select: { nombreCompleto: true } } } },
+          },
+          orderBy: { idPedido: 'asc' },
+        },
+      },
+    });
+    if (!visita) throw new NotFoundException('Visita no encontrada');
+    const esSnack = visita.maquina.tipo !== 'CAFE';
+    const lineas: { espiral: string; producto: string; cantidad: number; precio: number | null; valor: number; sinPrecio: boolean }[] = [];
+    const noDespachados: { espiral: string; producto: string; pedida: number; motivo: string }[] = [];
+    let primerDespacho: { idDespacho: number; fechaHora: Date; usuario: string } | null = null;
+    for (const p of visita.pedidos) {
+      const filas = p.despachosBodega;
+      const neto = filas.reduce((t, d) => t + d.cantDespachada, 0);
+      const valor = filas.reduce((t, d) => t + Number(d.valor), 0);
+      const espiral = p.mapaMp?.espiralCodigo ?? '';
+      const original = filas.find(d => d.cantDespachada > 0 && d.idDespachoAnulado == null);
+      if (original && !primerDespacho) primerDespacho = { idDespacho: original.idDespacho, fechaHora: original.fechaHora, usuario: original.usuario?.nombreCompleto ?? '' };
+      if (neto > 0) {
+        const precio = filas.find(d => d.precioUnitario != null)?.precioUnitario;
+        lineas.push({ espiral, producto: p.producto.nombreProducto, cantidad: neto, precio: precio == null ? null : Number(precio), valor,
+          sinPrecio: esSnack && p.producto.tipoProducto === 'ESTANDAR' && precio == null });
+      } else if (p.estado === 'NO_REPONER' || p.estado === 'PENDIENTE' || p.estado === 'PARCIAL') {
+        const motivo = filas.find(d => d.observaciones)?.observaciones ?? (p.estado === 'NO_REPONER' ? 'No se despacha' : 'Pendiente de despachar');
+        noDespachados.push({ espiral, producto: p.producto.nombreProducto, pedida: p.cantSugerida, motivo });
+      }
+    }
+    const orden = (a: { espiral: string }, b: { espiral: string }) => a.espiral.localeCompare(b.espiral, 'es', { numeric: true });
+    lineas.sort(orden); noDespachados.sort(orden);
+    const totalUnidades = lineas.reduce((t, l) => t + l.cantidad, 0);
+    return {
+      idVisita, idDespacho: primerDespacho?.idDespacho ?? null,
+      fechaDespacho: primerDespacho?.fechaHora ?? null, despachadoPor: primerDespacho?.usuario ?? null,
+      estadoVisita: visita.estado, anulada: visita.estado === 'ANULADA',
+      maquina: { serial: visita.maquina.serial, tipo: visita.maquina.tipo, ubicacion: visita.maquina.ubicacionEsp ?? '' },
+      cliente: visita.cliente?.razonSocial ?? '', operador: visita.operador?.nombreCompleto ?? '',
+      lineas, noDespachados, totalUnidades,
+      // Solo snacks: valor a precio de venta del cliente (sin IVA). Café no lleva este dato.
+      valorVenta: esSnack ? lineas.reduce((t, l) => t + l.valor, 0) : null,
+      productosSinPrecio: esSnack ? lineas.filter(l => l.sinPrecio).length : 0,
+    };
+  }
+
   /** Últimos despachos (incluye las anulaciones, que son filas con cantidad negativa). */
   async historial(q: { skip?: string; take?: string; fechaDesde?: string; fechaHasta?: string; idProducto?: string }) {
     const { skip, take } = paginar(q);
@@ -171,7 +285,8 @@ export class DespachosService {
       SELECT d."ID_Despacho" AS "idDespacho", d."Fecha_Hora" AS "fechaHora", d."Cant_Despachada" AS cantidad,
              d."Pendiente_Desp" AS pendiente, d."Observaciones" AS observaciones, d."Stock_Antes" AS "stockAntes",
              d."Stock_Despues" AS "stockDespues", d."ID_Despacho_Anulado" AS "anulaA",
-             p."ID_Pedido" AS "idPedido", p."Estado" AS "estadoPedido", p."ID_Producto" AS "idProducto",
+             p."ID_Pedido" AS "idPedido", p."ID_Grupo" AS "idVisita", p."Estado" AS "estadoPedido", p."ID_Producto" AS "idProducto",
+             m."Tipo" AS "tipoMaquina", d."Valor" AS valor,
              pr."Nombre_Producto" AS producto, m."Serial" AS serial, o."Nombre_Completo" AS operador,
              u."Nombre_Completo" AS usuario,
              EXISTS (SELECT 1 FROM "DESPACHOS_BODEGA" a WHERE a."ID_Despacho_Anulado" = d."ID_Despacho") AS anulado
@@ -232,6 +347,7 @@ export class DespachosService {
       const anulacion = await tx.despachosBodega.create({
         data: {
           idPedido: pedido.idPedido, idUsuario: userId, cantDespachada: -original.cantDespachada, pendienteDesp: pendiente,
+          precioUnitario: original.precioUnitario, valor: original.valor.neg(),
           observaciones: `ANULA despacho #${idDespacho}: ${motivo}`, idMapaMp: pedido.idMapaMp ?? null,
           stockAntes: actualizado.stock - original.cantDespachada, stockDespues: actualizado.stock, idDespachoAnulado: idDespacho,
         },
@@ -240,6 +356,7 @@ export class DespachosService {
       if (visitas.length && estado !== EstadoPedido.APROBADO) {
         await tx.visitas.updateMany({ where: { idVisita: { in: visitas.map(v => v.idVisita) }, estado: 'DESPACHADA' }, data: { estado: 'REGISTRADA' } });
       }
+      for (const v of visitas) await this.guardarValorVisita(tx, v.idVisita);
       return { idDespacho: anulacion.idDespacho, anulaA: idDespacho, estadoPedido: estado, pendiente, stockActual: actualizado.stock };
     }, { timeout: 60000, maxWait: 30000 });
   }

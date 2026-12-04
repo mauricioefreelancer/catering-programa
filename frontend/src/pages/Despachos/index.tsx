@@ -35,6 +35,7 @@ import {
 } from '@ant-design/icons'
 import { usePermissions } from '../../hooks/usePermissions'
 import { Devoluciones, HistorialDespachos } from './DespachosTabs'
+import { descargarTirilla } from '../../utils/tirillaDespacho'
 import { useAuth } from '../../hooks/useAuth'
 import { apiService } from '../../api/services/api'
 
@@ -68,6 +69,10 @@ interface FilaPedido {
   totalDespachado?: number
   capacidadMax?: number | null
   fisicoEspiral?: number | null
+  tipoMaquina?: string | null
+  clienteNombre?: string | null
+  espiralCodigo?: string | null
+  idGrupo?: number | null
 }
 
 interface ItemDespachoEdit {
@@ -82,6 +87,9 @@ interface ItemDespachoEdit {
   espiralCodigo?: string | null
   capacidadMax?: number | null
   noReponer?: boolean
+  // Snacks: el pedido sale completo o no sale. `completo` es la cantidad que se despacha; `sinStock` si no alcanza.
+  completo?: number
+  sinStock?: boolean
 }
 
 interface PedidoAgrupado {
@@ -95,6 +103,8 @@ interface PedidoAgrupado {
   items: ItemDespachoEdit[]
   estado: 'PENDIENTE' | 'PARCIAL'
   collapsed?: boolean
+  esSnack: boolean
+  idGrupo?: number | null
 }
 
 const estadoColor: Record<EstadoPedido, string> = {
@@ -168,6 +178,10 @@ const normalizarFila = (raw: any): FilaPedido => {
       raw.capacidadMax ?? raw.capacidad_max ?? raw.Capacidad_Max ?? raw['Capacidad_Max'] ?? null,
     fisicoEspiral:
       raw.fisicoEspiral ?? raw.fisico_espiral ?? raw['Fisico_Espiral'] ?? raw.fisicoDigitado ?? null,
+    tipoMaquina: raw.tipoMaquina ?? null,
+    clienteNombre: raw.clienteNombre ?? null,
+    espiralCodigo: raw.espiralCodigo ?? null,
+    idGrupo: raw.idGrupo ?? raw['ID_Grupo'] ?? null,
   }
 }
 
@@ -182,9 +196,17 @@ const agruparPorMaquina = (filas: FilaPedido[], productosStockMap: Record<number
       ? Math.max(0, capacidadMax - ((f as any).fisicoEspiral ?? f.fisicoDigitado) - (f.totalDespachado ?? 0))
       : Number.MAX_SAFE_INTEGER
     let cantDespachada = Math.max(0, f.cantSugerida - (f.totalDespachado ?? 0))
-    if (cantDespachada > stock) cantDespachada = stock
-    if (cantDespachada > cupoRestante) cantDespachada = cupoRestante
-    if (cantDespachada < 0) cantDespachada = 0
+    const esSnack = (f.tipoMaquina ?? 'SNACKS') !== 'CAFE'
+    const completo = Math.max(0, Math.min(cantDespachada, cupoRestante))
+    // Snacks: todo o nada. Si no hay stock para el pedido completo de ese producto, no se despacha (y no queda pendiente).
+    const sinStock = esSnack && completo > 0 && stock < completo
+    if (esSnack) {
+      cantDespachada = sinStock ? 0 : completo
+    } else {
+      if (cantDespachada > stock) cantDespachada = stock
+      if (cantDespachada > cupoRestante) cantDespachada = cupoRestante
+      if (cantDespachada < 0) cantDespachada = 0
+    }
 
     const item: ItemDespachoEdit = {
       idPedido: f.idPedido,
@@ -196,7 +218,10 @@ const agruparPorMaquina = (filas: FilaPedido[], productosStockMap: Record<number
       cantDespachada,
       stockActualProducto: stock,
       capacidadMax: capacidadMax > 0 ? capacidadMax : null,
-      noReponer: false,
+      noReponer: sinStock,
+      espiralCodigo: f.espiralCodigo ?? null,
+      completo,
+      sinStock,
     }
 
     if (!map.has(f.idMaquina)) {
@@ -209,6 +234,9 @@ const agruparPorMaquina = (filas: FilaPedido[], productosStockMap: Record<number
         fechaPrimerPedido: f.fechaHora,
         items: [],
         estado: 'PENDIENTE',
+        esSnack,
+        idGrupo: f.idGrupo ?? null,
+        clienteNombre: f.clienteNombre ?? undefined,
       })
     }
     const grupo = map.get(f.idMaquina)!
@@ -232,6 +260,19 @@ const DespachosPendientes = () => {
   const [pendientesAgrupados, setPendientesAgrupados] = useState<PendienteAgrupado[]>([])
   const [filtroBuscar, setFiltroBuscar] = useState('')
   const [filtroOperador, setFiltroOperador] = useState<number | undefined>()
+  const [tirillas, setTirillas] = useState<{ idVisita: number; serial: string }[] | null>(null)
+  const [bajandoTirilla, setBajandoTirilla] = useState<number | null>(null)
+
+  const bajarTirilla = async (idVisita: number) => {
+    setBajandoTirilla(idVisita)
+    try {
+      await descargarTirilla(idVisita)
+    } catch (e: any) {
+      message.error(`No se pudo generar la tirilla: ${e?.response?.data?.message ?? e?.message ?? 'error'}`)
+    } finally {
+      setBajandoTirilla(null)
+    }
+  }
 
   const cargar = async (silent = false) => {
     try {
@@ -334,7 +375,9 @@ const DespachosPendientes = () => {
               ...g,
               items: g.items.map((it) =>
                 it.idPedido === idPedido
-                  ? { ...it, noReponer: !it.noReponer, cantDespachada: it.noReponer ? it.cantDespachada : 0 }
+                  ? it.sinStock
+                    ? it // sin stock no se puede despachar
+                    : { ...it, noReponer: !it.noReponer, cantDespachada: it.noReponer ? (g.esSnack ? it.completo ?? it.cantDespachada : it.cantDespachada) : 0 }
                   : it,
               ),
             }
@@ -402,18 +445,19 @@ const DespachosPendientes = () => {
     try {
       setProcesandoMaq((p) => ({ ...p, [grupo.idMaquina]: true }))
       const body = {
-        idUsuario: Number(usuario.idUsuario),
         items: grupo.items.map((i) => ({
           idPedido: i.idPedido,
-          cantDespachada: i.noReponer ? 0 : i.cantDespachada,
-          noReponer: i.noReponer ?? undefined,
-          observaciones: `Despacho ${grupo.serial} - ${i.nombreProducto}`,
+          // Sin stock: se manda el pedido completo y el servidor lo deja como no despachado (con el motivo "sin stock").
+          cantDespachada: i.sinStock ? i.completo ?? 0 : i.noReponer ? 0 : i.cantDespachada,
+          noReponer: i.sinStock ? undefined : i.noReponer ?? undefined,
+          observaciones: i.sinStock ? undefined : `Despacho ${grupo.serial} - ${i.nombreProducto}`,
         })),
       }
-      const res = await apiService.post<{ despachos: { cantDespachada: number }[] }>('/despachos', body)
+      const res = await apiService.post<{ despachos: { cantDespachada: number }[]; visitas?: number[]; noDespachados?: any[] }>('/despachos', body)
       const unidades = res.despachos.reduce((total, d) => total + d.cantDespachada, 0)
       const noRepuestos = grupo.items.filter((i) => i.noReponer).length
       message.success(`${unidades} unidades despachadas; ${noRepuestos} pedidos cerrados como No reponer.`)
+      if (res.visitas?.length) setTirillas(res.visitas.map((idVisita) => ({ idVisita, serial: grupo.serial })))
       await cargar(true)
     } catch (e: any) {
       console.error('[Despachos] confirmar error:', e)
@@ -519,7 +563,20 @@ const DespachosPendientes = () => {
       dataIndex: 'cantDespachada',
       width: 220,
       render: (_: any, r: ItemDespachoEdit) =>
-        perm.editar ? (
+        grupo.esSnack ? (
+          <Space direction="vertical" size={2}>
+            <Tag color={r.noReponer ? 'default' : 'green'} style={{ fontSize: 16, padding: '2px 10px' }}>
+              {r.noReponer ? 0 : r.completo ?? r.cantDespachada}
+            </Tag>
+            {r.sinStock ? (
+              <Tag color="red" icon={<WarningOutlined />}>Sin stock: no se despacha</Tag>
+            ) : perm.editar ? (
+              <Button size="small" danger type={r.noReponer ? 'primary' : 'dashed'} icon={<MinusCircleOutlined />} onClick={() => toggleNoReponer(grupo.idMaquina, r.idPedido)}>
+                {r.noReponer ? 'No se despachará' : 'No despachar'}
+              </Button>
+            ) : null}
+          </Space>
+        ) : perm.editar ? (
           <Space direction="vertical" size={2} style={{ width: '100%' }}>
             <InputNumber
               size="large"
@@ -718,25 +775,24 @@ const DespachosPendientes = () => {
                   <Space onClick={(e) => e.stopPropagation()}>
                     {perm.editar && (
                       <>
-                        <Tooltip title="Rellenar con lo que falta para completar la sugerencia (respeta stock)">
-                          <Button
-                            size="small"
-                            onClick={() => ajustarASugerido(g.idMaquina)}
-                            icon={<CheckCircleOutlined />}
-                          >
-                            Auto-sugerido
-                          </Button>
-                        </Tooltip>
-                        <Tooltip title="Poner todas las cantidades a 0 (enviar nada a esta máquina)">
-                          <Button
-                            size="small"
-                            onClick={() => marcarACero(g.idMaquina)}
-                            icon={<MinusCircleOutlined />}
-                            danger
-                          >
-                            Todo a 0
-                          </Button>
-                        </Tooltip>
+                        {g.esSnack ? (
+                          <Tooltip title="En máquinas de snacks el pedido sale completo o no sale: no hay despachos por partes ni pendientes acumulados.">
+                            <Tag color="blue">Todo o nada</Tag>
+                          </Tooltip>
+                        ) : (
+                          <>
+                            <Tooltip title="Rellenar con lo que falta para completar la sugerencia (respeta stock)">
+                              <Button size="small" onClick={() => ajustarASugerido(g.idMaquina)} icon={<CheckCircleOutlined />}>
+                                Auto-sugerido
+                              </Button>
+                            </Tooltip>
+                            <Tooltip title="Poner todas las cantidades a 0 (enviar nada a esta máquina)">
+                              <Button size="small" onClick={() => marcarACero(g.idMaquina)} icon={<MinusCircleOutlined />} danger>
+                                Todo a 0
+                              </Button>
+                            </Tooltip>
+                          </>
+                        )}
                         <Popconfirm
                           title={`Confirmar despacho a máquina ${g.serial}?`}
                           description={
@@ -813,6 +869,22 @@ const DespachosPendientes = () => {
           })}
         </Collapse>
       )}
+
+      <Modal
+        title="Despacho registrado"
+        open={!!tirillas}
+        onCancel={() => setTirillas(null)}
+        footer={<Button onClick={() => setTirillas(null)}>Cerrar</Button>}
+      >
+        <p>El despacho quedó registrado. Descarga la tirilla para imprimirla y ponerla en la canastilla de alistamiento.</p>
+        <Space direction="vertical">
+          {(tirillas ?? []).map((t) => (
+            <Button key={t.idVisita} type="primary" icon={<FileTextOutlined />} loading={bajandoTirilla === t.idVisita} onClick={() => bajarTirilla(t.idVisita)}>
+              Descargar tirilla · máquina {t.serial}
+            </Button>
+          ))}
+        </Space>
+      </Modal>
 
       <Modal
         title="📄 Reporte Consolidado de Despachos Pendientes"

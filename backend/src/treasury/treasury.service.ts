@@ -390,8 +390,9 @@ export class TreasuryService {
           nrActual: reg ? Number(reg.nrActual) : v.nrActual,
           totalVendido: reg ? Number(reg.totalVendido) : v.ventaNr,
           // El "total despachado" del informe es lo EFECTIVAMENTE despachado (desde
-          // DESPACHOS_BODEGA), no el faltante teórico guardado en VENTAS_POR_VISITA.
-          totalDespachado: totalDespachadoPorVisita.get(v.idGrupo) ?? 0,
+          // DESPACHOS_BODEGA), no el faltante teórico guardado en VENTAS_POR_VISITA. Si la visita tiene el
+          // valor guardado al despachar (snacks) se usa ese: no cambia cuando después cambian los precios.
+          totalDespachado: reg && Number(reg.valorDespachado) !== 0 ? Number(reg.valorDespachado) : totalDespachadoPorVisita.get(v.idGrupo) ?? 0,
           // "Total vendido productos" = Σ (sugerido − pendiente) × precio. Solo cuenta lo
           // repuesto realmente; el pendiente (deuda con la máquina) NO es venta.
           totalVendidoProductos: reg?.firmaOrigen === 'CONTADORES' ? Number(reg.totalVendidoProductos) : totalVendidoProductosPorVisita.get(v.idGrupo) ?? 0,
