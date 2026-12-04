@@ -153,9 +153,11 @@ export async function descargarTirillaPdf(lote: number): Promise<TirillaDatos> {
 export const rtfTirilla = (d: TirillaDatos) => {
   const lineas = construirTirilla(d, new Date(), COLUMNAS_RTF)
   const esc = (t: string) => t.replace(/\\/g, '\\\\').replace(/\{/g, '\\{').replace(/\}/g, '\\}')
-  const margen = 57 // 1 mm
+  const margen = 57 // 1 mm (arriba, abajo y derecha)
+  // La impresora no alcanza a imprimir los primeros ~6 mm del lado izquierdo (se comía el espiral): se corre el texto a la derecha.
+  const margenIzq = 440 // 7,8 mm
   const alto = Math.max(3000, lineas.length * 250 + 2 * margen + 400)
-  return `{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0\\fmodern\\fcharset0 Consolas;}}\\paperw4195\\paperh${alto}\\margl${margen}\\margr${margen}\\margt${margen}\\margb${margen}\\f0\\fs20\n${lineas.map(l => esc(l) + '\\line').join('\n')}\n}`
+  return `{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0\\fmodern\\fcharset0 Consolas;}}\\paperw4195\\paperh${alto}\\margl${margenIzq}\\margr${margen}\\margt${margen}\\margb${margen}\\f0\\fs20\n${lineas.map(l => esc(l) + '\\line').join('\n')}\n}`
 }
 
 export async function descargarTirillaRtf(lote: number): Promise<TirillaDatos> {
