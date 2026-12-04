@@ -25,6 +25,8 @@ export class CreateProductoDto {
   @IsOptional() @IsInt() @Min(0) stockMin?: number;
   @IsOptional() @IsInt() @Min(0) stockMax?: number;
   @IsOptional() @IsInt() @Min(0) stockActual?: number;
+  /** Motivo que queda en el historial cuando el stock cambia por este formulario (p. ej. "Inventario inicial"). */
+  @IsOptional() @IsString() motivoStock?: string;
   @IsOptional()
   @Transform(({ value }) => normalizeEstadoBool(value))
   @IsBoolean()
@@ -73,6 +75,8 @@ export class UpdateProductoDto {
   @IsOptional() @IsInt() @Min(0) stockMin?: number;
   @IsOptional() @IsInt() @Min(0) stockMax?: number;
   @IsOptional() @IsInt() @Min(0) stockActual?: number;
+  /** Motivo que queda en el historial cuando el stock cambia por este formulario (p. ej. "Inventario inicial"). */
+  @IsOptional() @IsString() motivoStock?: string;
   @IsOptional()
   @Transform(({ value }) => normalizeEstadoBool(value))
   @IsBoolean()

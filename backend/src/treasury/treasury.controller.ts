@@ -3,6 +3,7 @@ import { TreasuryService } from './treasury.service';
 import { CreateEfectivoNrDto, CompletarEfectivoNrDto, CreateSaldoDigitalDto, UpdateSaldoDigitalDto, QueryFacturacionNrqDto } from './dto/treasury.dto';
 import { AuthGuard } from '@nestjs/passport';
 import { Permissions } from '../auth/permissions.guard';
+import { usuarioSesion } from '../inventory/inventory.controller';
 
 @Controller('tesoreria')
 @UseGuards(AuthGuard('jwt'))
@@ -11,7 +12,7 @@ export class TreasuryController {
 
   @Post('efectivo-nr')
   @Permissions('tesoreria', 'crear')
-  createEfectivoNr(@Body() dto: CreateEfectivoNrDto) { return this.srv.createEfectivoNr(dto); }
+  createEfectivoNr(@Body() dto: CreateEfectivoNrDto, @Req() req: any) { return this.srv.createEfectivoNr(dto, usuarioSesion(req)); }
 
   @Get('efectivo-nr/visitas')
   @Permissions('tesoreria', 'ver')
@@ -31,7 +32,7 @@ export class TreasuryController {
 
   @Post('saldos-digitales')
   @Permissions('tesoreria', 'crear')
-  createSaldo(@Body() dto: CreateSaldoDigitalDto) { return this.srv.createSaldo(dto); }
+  createSaldo(@Body() dto: CreateSaldoDigitalDto, @Req() req: any) { return this.srv.createSaldo(dto, usuarioSesion(req)); }
 
   @Patch('saldos-digitales/:id')
   @Permissions('tesoreria', 'editar')

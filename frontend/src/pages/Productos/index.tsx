@@ -16,6 +16,7 @@ import {
   Switch,
   Spin,
   Alert,
+  Modal,
 } from 'antd'
 import { Link } from 'react-router-dom'
 import { PlusOutlined, SearchOutlined, EditOutlined, DeleteOutlined, ReloadOutlined } from '@ant-design/icons'
@@ -193,10 +194,37 @@ const Productos = () => {
     setOpen(false)
   }
 
+  // Cambiar el stock a mano salta Ingresos y Despachos: se pide confirmación y el cambio queda en el
+  // historial de movimientos (tipo MANUAL / INICIAL, con usuario y fecha).
+  const confirmarStock = (titulo: string, detalle: string) =>
+    new Promise<boolean>((resolve) => {
+      Modal.confirm({
+        title: titulo,
+        content: detalle,
+        okText: 'Sí, cambiar el stock',
+        cancelText: 'Cancelar',
+        okButtonProps: { danger: true },
+        onOk: () => resolve(true),
+        onCancel: () => resolve(false),
+      })
+    })
+
   const handleSubmit = async (values: any) => {
     setLoading(true)
     try {
       const esDosificado = (editing?.tipo || values.tipo) === 'DOSIFICADO'
+      const stockNuevo = Number(values.stock_actual || 0)
+      // Solo se envía el stock si el usuario lo cambió: guardar otros datos no debe pisar el stock real.
+      const stockCambio = !esDosificado && (editing ? stockNuevo !== Number(editing.stock_actual || 0) : stockNuevo !== 0)
+      if (stockCambio) {
+        const confirmado = await confirmarStock(
+          editing ? 'Va a cambiar el stock de este producto' : 'Va a crear el producto con stock inicial',
+          editing
+            ? `Stock de «${editing.nombre}»: de ${Number(editing.stock_actual || 0)} a ${stockNuevo} unidades. El stock normalmente cambia solo con Ingresos, Despachos, Devoluciones y Ajustes de bodega; este cambio manual queda registrado en el historial con su usuario y fecha. ¿Desea continuar?`
+            : `El producto «${values.nombre}» nacerá con ${stockNuevo} unidades. Este stock inicial queda registrado en el historial con su usuario y fecha. ¿Desea continuar?`,
+        )
+        if (!confirmado) return
+      }
       const costoTotal = Number(values.costo_base || 0) * (1 + Number(values.iva || 0))
       const payloadBackend: any = {
         idProveedor: values.idProveedor ? Number(values.idProveedor) : null,
@@ -213,7 +241,7 @@ const Productos = () => {
           IVA: Number(values.iva || 0),
           costoBase: Number(values.costo_base || 0),
           costoTotal: Math.round(costoTotal * 100) / 100,
-          stockActual: Number(values.stock_actual || 0),
+          ...(stockCambio ? { stockActual: stockNuevo } : {}),
         } : {}),
         stockMin: Number(values.stock_min || 0),
         stockMax: Number(values.stock_max || 0),

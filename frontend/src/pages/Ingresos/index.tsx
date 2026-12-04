@@ -20,6 +20,7 @@ import {
   Modal,
   Radio,
   Tag,
+  Tabs,
 } from 'antd'
 import { PlusSquareOutlined, MinusCircleOutlined, SendOutlined, InboxOutlined, DollarOutlined, ReloadOutlined, FileAddOutlined, EditOutlined } from '@ant-design/icons'
 import dayjs from 'dayjs'
@@ -27,6 +28,7 @@ import { usePermissions } from '../../hooks/usePermissions'
 import { useAuth } from '../../hooks/useAuth'
 import { apiService } from '../../api/services/api'
 import CampoCodigoBarras from '../../components/CampoCodigoBarras'
+import { AjusteInventario, Cuadre, HistorialIngresos, Movimientos } from './InventarioTabs'
 
 const { Title, Text } = Typography
 const { Option } = Select
@@ -56,7 +58,7 @@ interface ItemIngreso {
   editandoCosto?: boolean
 }
 
-const Ingresos = () => {
+const NuevoIngreso = () => {
   const { usuario } = useAuth()
   const [form] = Form.useForm()
   const [items, setItems] = useState<ItemIngreso[]>([])
@@ -591,6 +593,22 @@ const Ingresos = () => {
         </Form>
       </Modal>
     </div>
+  )
+}
+
+const Ingresos = () => {
+  const permInv = usePermissions('inventario')
+  return (
+    <Tabs
+      destroyInactiveTabPane
+      items={[
+        { key: 'nuevo', label: 'Nuevo ingreso', children: <NuevoIngreso /> },
+        { key: 'historial', label: 'Ingresos registrados', children: <HistorialIngresos /> },
+        ...(permInv.crear ? [{ key: 'ajustes', label: 'Ajuste de inventario', children: <AjusteInventario /> }] : []),
+        { key: 'movimientos', label: 'Movimientos (historial)', children: <Movimientos /> },
+        { key: 'cuadre', label: 'Cuadre de stock', children: <Cuadre /> },
+      ]}
+    />
   )
 }
 

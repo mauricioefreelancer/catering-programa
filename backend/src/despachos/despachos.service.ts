@@ -2,7 +2,11 @@ import { Injectable, NotFoundException, BadRequestException } from '@nestjs/comm
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateDespachoDto } from './dto/despacho.dto';
 import { DespachosBodega, Prisma } from '@prisma/client';
-import { calcularDespacho, PEDIDOS_ABIERTOS } from '../common/reposicion';
+import { calcularDespacho, EstadoPedido, PEDIDOS_ABIERTOS } from '../common/reposicion';
+import { contextoMovimiento } from '../common/movimiento-inventario';
+import { paginar } from '../common/paginacion';
+import { rangoColombia } from '../common/fecha-colombia';
+import { DevolucionDto } from './dto/despacho.dto';
 
 @Injectable()
 export class DespachosService {
@@ -54,12 +58,11 @@ export class DespachosService {
     `;
   }
 
-  async create(dto: CreateDespachoDto) {
+  async create(dto: CreateDespachoDto, userId: number) {
     return this.prisma.$transaction(
       async (tx) => {
-        // Contexto de auditoría dentro de la transacción (el trigger registra idUsuario).
-        const uid = dto.idUsuario ? String(dto.idUsuario) : '';
-        await tx.$executeRawUnsafe(`SELECT set_config('app.current_user_id', '${uid}', TRUE)`);
+        // Contexto de auditoría dentro de la transacción: el usuario es el de la sesión.
+        await contextoMovimiento(tx, { usuario: userId });
 
         const ids = [...new Set(dto.items.map(item => item.idPedido))];
         if (!ids.length) return { despachos: [], total: 0 };
@@ -110,6 +113,7 @@ export class DespachosService {
           });
           let stockDespues = stock;
           if (cantidad > 0) {
+            await contextoMovimiento(tx, { usuario: userId, tipo: 'DESPACHO', refTipo: 'PEDIDO', refId: pedido.idPedido, motivo: null });
             const [actualizado] = await tx.$queryRaw<{ stock: number }[]>`
               UPDATE "PRODUCTOS" SET "Stock_Actual" = "Stock_Actual" - ${cantidad}
               WHERE "ID_Producto" = ${pedido.idProducto} AND "Stock_Actual" >= ${cantidad}
@@ -127,7 +131,7 @@ export class DespachosService {
           const desp = await tx.despachosBodega.create({
             data: {
               idPedido: pedido.idPedido,
-              idUsuario: dto.idUsuario,
+              idUsuario: userId,
               cantDespachada: cantidad,
               pendienteDesp: pendiente,
               observaciones: item.observaciones ?? (noReponer ? 'No reponer' : stock === 0 ? 'Sin stock' : null),
@@ -154,5 +158,122 @@ export class DespachosService {
       // - `maxWait`: espera a que la transacción esté disponible ante presión del pool (default 2000 ms) → 30 s
       { timeout: 60000, maxWait: 30000 },
     );
+  }
+  /** Últimos despachos (incluye las anulaciones, que son filas con cantidad negativa). */
+  async historial(q: { skip?: string; take?: string; fechaDesde?: string; fechaHasta?: string; idProducto?: string }) {
+    const { skip, take } = paginar(q);
+    const { desde, hasta } = rangoColombia(q.fechaDesde, q.fechaHasta);
+    const idProducto = q.idProducto ? parseInt(q.idProducto, 10) : null;
+    const filtro = idProducto ? Prisma.sql`AND p."ID_Producto" = ${idProducto}` : Prisma.empty;
+    const filtroDesde = desde ? Prisma.sql`AND d."Fecha_Hora" >= ${desde}` : Prisma.empty;
+    const filtroHasta = hasta ? Prisma.sql`AND d."Fecha_Hora" < ${hasta}` : Prisma.empty;
+    const data = await this.prisma.$queryRaw<any[]>`
+      SELECT d."ID_Despacho" AS "idDespacho", d."Fecha_Hora" AS "fechaHora", d."Cant_Despachada" AS cantidad,
+             d."Pendiente_Desp" AS pendiente, d."Observaciones" AS observaciones, d."Stock_Antes" AS "stockAntes",
+             d."Stock_Despues" AS "stockDespues", d."ID_Despacho_Anulado" AS "anulaA",
+             p."ID_Pedido" AS "idPedido", p."Estado" AS "estadoPedido", p."ID_Producto" AS "idProducto",
+             pr."Nombre_Producto" AS producto, m."Serial" AS serial, o."Nombre_Completo" AS operador,
+             u."Nombre_Completo" AS usuario,
+             EXISTS (SELECT 1 FROM "DESPACHOS_BODEGA" a WHERE a."ID_Despacho_Anulado" = d."ID_Despacho") AS anulado
+      FROM "DESPACHOS_BODEGA" d
+      JOIN "PEDIDOS_OPERADOR" p ON p."ID_Pedido" = d."ID_Pedido"
+      JOIN "PRODUCTOS" pr ON pr."ID_Producto" = p."ID_Producto"
+      JOIN "MAQUINAS_Y_TIENDAS" m ON m."ID_Maquina" = p."ID_Maquina"
+      JOIN "OPERADORES" o ON o."ID_Operador" = p."ID_Operador"
+      LEFT JOIN "USUARIOS_SISTEMA" u ON u."ID_Usuario" = d."ID_Usuario"
+      WHERE (d."Cant_Despachada" <> 0 OR d."ID_Despacho_Anulado" IS NOT NULL)
+        ${filtro} ${filtroDesde} ${filtroHasta}
+      ORDER BY d."Fecha_Hora" DESC, d."ID_Despacho" DESC
+      LIMIT ${take} OFFSET ${skip}`;
+    return { data, skip, take };
+  }
+
+  /**
+   * Anula un despacho: devuelve el stock a bodega y reabre lo pendiente del pedido.
+   * El despacho original se conserva; se agrega una fila con la cantidad en negativo.
+   */
+  async anular(idDespacho: number, motivo: string, userId: number) {
+    return this.prisma.$transaction(async (tx) => {
+      await contextoMovimiento(tx, { usuario: userId });
+      await tx.$queryRaw`SELECT "ID_Despacho" FROM "DESPACHOS_BODEGA" WHERE "ID_Despacho" = ${idDespacho} FOR UPDATE`;
+      const original = await tx.despachosBodega.findUnique({ where: { idDespacho } });
+      if (!original) throw new NotFoundException('Despacho no encontrado');
+      if (original.cantDespachada <= 0) throw new BadRequestException('Solo se pueden anular despachos con cantidad despachada');
+      if (original.idDespachoAnulado != null) throw new BadRequestException('Esta fila ya es una anulación');
+      if (await tx.despachosBodega.findUnique({ where: { idDespachoAnulado: idDespacho } })) {
+        throw new BadRequestException('Este despacho ya fue anulado');
+      }
+      const visitas = await tx.$queryRaw<{ idVisita: number }[]>`
+        SELECT "ID_Visita" AS "idVisita" FROM "VISITAS"
+        WHERE "ID_Visita" IN (SELECT "ID_Grupo" FROM "PEDIDOS_OPERADOR" WHERE "ID_Pedido" = ${original.idPedido}) FOR UPDATE`;
+      await tx.$queryRaw`SELECT "ID_Pedido" FROM "PEDIDOS_OPERADOR" WHERE "ID_Pedido" = ${original.idPedido} FOR UPDATE`;
+      const pedido = await tx.pedidosOperador.findUnique({ where: { idPedido: original.idPedido } });
+      if (!pedido) throw new NotFoundException('Pedido no encontrado');
+      // Si la máquina ya tuvo otra visita para ese espiral, reabrir este pedido duplicaría lo pendiente.
+      const posterior = pedido.idMapaMp == null ? 0 : await tx.pedidosOperador.count({
+        where: { idMaquina: pedido.idMaquina, idMapaMp: pedido.idMapaMp, idPedido: { gt: pedido.idPedido } },
+      });
+      if (pedido.estado === EstadoPedido.REEMPLAZADO || posterior > 0) {
+        throw new BadRequestException('Una visita posterior de esta máquina ya reemplazó este pedido: no se puede anular el despacho. Registre una devolución del operador.');
+      }
+      await tx.$queryRaw`SELECT "ID_Producto" FROM "PRODUCTOS" WHERE "ID_Producto" = ${pedido.idProducto} FOR UPDATE`;
+      await contextoMovimiento(tx, { usuario: userId, tipo: 'ANULACION_DESPACHO', refTipo: 'DESPACHO', refId: idDespacho, motivo });
+      const [actualizado] = await tx.$queryRaw<{ stock: number }[]>`
+        UPDATE "PRODUCTOS" SET "Stock_Actual" = "Stock_Actual" + ${original.cantDespachada}
+        WHERE "ID_Producto" = ${pedido.idProducto} RETURNING "Stock_Actual" AS stock`;
+      const { _sum } = await tx.despachosBodega.aggregate({ where: { idPedido: pedido.idPedido }, _sum: { cantDespachada: true } });
+      const neto = (_sum.cantDespachada ?? 0) - original.cantDespachada;
+      const pendiente = Math.max(0, pedido.cantSugerida - neto);
+      const estado = pendiente === 0 ? EstadoPedido.APROBADO : neto <= 0 ? EstadoPedido.PENDIENTE : EstadoPedido.PARCIAL;
+      const anulacion = await tx.despachosBodega.create({
+        data: {
+          idPedido: pedido.idPedido, idUsuario: userId, cantDespachada: -original.cantDespachada, pendienteDesp: pendiente,
+          observaciones: `ANULA despacho #${idDespacho}: ${motivo}`, idMapaMp: pedido.idMapaMp ?? null,
+          stockAntes: actualizado.stock - original.cantDespachada, stockDespues: actualizado.stock, idDespachoAnulado: idDespacho,
+        },
+      });
+      await tx.pedidosOperador.update({ where: { idPedido: pedido.idPedido }, data: { estado } });
+      if (visitas.length && estado !== EstadoPedido.APROBADO) {
+        await tx.visitas.updateMany({ where: { idVisita: { in: visitas.map(v => v.idVisita) }, estado: 'DESPACHADA' }, data: { estado: 'REGISTRADA' } });
+      }
+      return { idDespacho: anulacion.idDespacho, anulaA: idDespacho, estadoPedido: estado, pendiente, stockActual: actualizado.stock };
+    }, { timeout: 60000, maxWait: 30000 });
+  }
+
+  /** Producto que un operador devuelve a bodega: vuelve al stock y queda registrado. */
+  async devolver(dto: DevolucionDto, userId: number) {
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT "ID_Producto" FROM "PRODUCTOS" WHERE "ID_Producto" = ${dto.idProducto} FOR UPDATE`;
+      const producto = await tx.productos.findUnique({ where: { idProducto: dto.idProducto } });
+      if (!producto) throw new NotFoundException('Producto no encontrado');
+      if (producto.tipoProducto === 'DOSIFICADO') throw new BadRequestException('Los dosificados no manejan existencias');
+      if (!(await tx.operadores.findUnique({ where: { idOperador: dto.idOperador } }))) throw new NotFoundException('Operador no encontrado');
+      if (dto.idMaquina != null && !(await tx.maquinasYTiendas.findUnique({ where: { idMaquina: dto.idMaquina } }))) {
+        throw new NotFoundException('Máquina no encontrada');
+      }
+      const dev = await tx.devolucionesOperador.create({
+        data: { idOperador: dto.idOperador, idProducto: dto.idProducto, idMaquina: dto.idMaquina ?? null, cantidad: dto.cantidad, motivo: dto.motivo, idUsuario: userId },
+      });
+      await contextoMovimiento(tx, { usuario: userId, tipo: 'DEVOLUCION', refTipo: 'DEVOLUCION', refId: dev.idDevolucion, motivo: dto.motivo });
+      const actualizado = await tx.productos.update({ where: { idProducto: dto.idProducto }, data: { stockActual: { increment: dto.cantidad } } });
+      return { ...dev, stockActual: actualizado.stockActual };
+    });
+  }
+
+  async devoluciones(q: { skip?: string; take?: string; fechaDesde?: string; fechaHasta?: string }) {
+    const { skip, take } = paginar(q);
+    const { desde, hasta } = rangoColombia(q.fechaDesde, q.fechaHasta);
+    const where = { fechaHora: { gte: desde, lt: hasta } };
+    const [data, total] = await Promise.all([
+      this.prisma.devolucionesOperador.findMany({
+        skip, take, where, orderBy: { fechaHora: 'desc' },
+        include: {
+          operador: { select: { nombreCompleto: true } }, producto: { select: { nombreProducto: true } },
+          maquina: { select: { serial: true } }, usuario: { select: { nombreCompleto: true } },
+        },
+      }),
+      this.prisma.devolucionesOperador.count({ where }),
+    ]);
+    return { data, total, skip, take };
   }
 }

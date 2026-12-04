@@ -1,8 +1,9 @@
-import { Controller, Get, Post, Body, UseGuards } from '@nestjs/common';
-import { DespachosService } from './despachos.service';
-import { CreateDespachoDto } from './dto/despacho.dto';
+import { Body, Controller, Get, Param, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import { Permissions } from '../auth/permissions.guard';
+import { usuarioSesion } from '../inventory/inventory.controller';
+import { DespachosService } from './despachos.service';
+import { AnularDespachoDto, CreateDespachoDto, DevolucionDto } from './dto/despacho.dto';
 
 @Controller()
 @UseGuards(AuthGuard('jwt'))
@@ -19,5 +20,21 @@ export class DespachosController {
 
   @Post('despachos')
   @Permissions('despachos', 'crear')
-  create(@Body() dto: CreateDespachoDto) { return this.srv.create(dto); }
+  create(@Body() dto: CreateDespachoDto, @Req() req: any) { return this.srv.create(dto, usuarioSesion(req)); }
+
+  @Get('despachos/historial')
+  @Permissions('despachos', 'ver')
+  historial(@Query() q: { skip?: string; take?: string; fechaDesde?: string; fechaHasta?: string; idProducto?: string }) { return this.srv.historial(q); }
+
+  @Post('despachos/:id/anular')
+  @Permissions('despachos', 'eliminar')
+  anular(@Param('id') id: string, @Body() dto: AnularDespachoDto, @Req() req: any) { return this.srv.anular(+id, dto.motivo, usuarioSesion(req)); }
+
+  @Post('devoluciones')
+  @Permissions('despachos', 'crear')
+  devolver(@Body() dto: DevolucionDto, @Req() req: any) { return this.srv.devolver(dto, usuarioSesion(req)); }
+
+  @Get('devoluciones')
+  @Permissions('despachos', 'ver')
+  devoluciones(@Query() q: { skip?: string; take?: string; fechaDesde?: string; fechaHasta?: string }) { return this.srv.devoluciones(q); }
 }

@@ -15,7 +15,7 @@ const conAlerta = (query: any): Prisma.VisitasWhereInput => query?.soloConAlerta
 export class TreasuryService {
   constructor(private prisma: PrismaService) {}
 
-  async createEfectivoNr(dto: CreateEfectivoNrDto) {
+  async createEfectivoNr(dto: CreateEfectivoNrDto, userId: number) {
     return this.prisma.$transaction(async tx => {
     await tx.$queryRaw`SELECT "ID_Visita" FROM "VISITAS" WHERE "ID_Visita" = ${dto.idGrupo} FOR UPDATE`;
     const visita = await tx.visitas.findUnique({ where: { idVisita: dto.idGrupo }, include: { recaudo: true } });
@@ -65,7 +65,7 @@ export class TreasuryService {
         idGrupo: dto.idGrupo ?? null,
         idMaquina: dto.idMaquina,
         idOperador: dto.idOperador,
-        idUsuario: dto.idUsuario,
+        idUsuario: userId,
         fechaHora: dto.fechaHora ? new Date(dto.fechaHora) : new Date(),
         nrAnterior: visita.nrEfectivoAnterior ?? 0n,
         nrActual: visita.nrEfectivoActual,
@@ -497,7 +497,7 @@ export class TreasuryService {
     });
   }
 
-  async createSaldo(dto: CreateSaldoDigitalDto) {
+  async createSaldo(dto: CreateSaldoDigitalDto, userId: number) {
     return this.prisma.$transaction(async tx => {
     await this.validarVisitaSaldo(tx, dto.idMaquina, dto.idVisita);
     return tx.saldosDigitales.create({
@@ -507,7 +507,7 @@ export class TreasuryService {
         montoTransaccion: new Prisma.Decimal(dto.montoTransaccion),
         fechaTransaccion: dto.fechaTransaccion ? new Date(dto.fechaTransaccion) : new Date(),
         referencia: dto.referencia ?? null,
-        idUsuario: dto.idUsuario,
+        idUsuario: userId,
         idVisita: dto.idVisita,
       },
     });

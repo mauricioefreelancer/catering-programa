@@ -5,7 +5,8 @@ export class CreateEfectivoNrDto {
   @IsInt() @Min(1) idGrupo: number;
   @IsInt() @IsNotEmpty() idMaquina: number;
   @IsInt() @IsNotEmpty() idOperador: number;
-  @IsInt() @IsNotEmpty() idUsuario: number;
+  /** Se ignora: el usuario es el de la sesión. */
+  @IsOptional() @IsInt() idUsuario?: number;
   @IsOptional() @IsNumber() nrActual?: number;
   @IsOptional() @IsNumber() nrAnterior?: number;
   @IsOptional() @IsNumber() efectivoRecog?: number;
@@ -32,7 +33,8 @@ export class CreateSaldoDigitalDto {
   @IsNumber() @IsNotEmpty() montoTransaccion: number;
   @IsOptional() @IsDateString() fechaTransaccion?: string;
   @IsOptional() @IsString() referencia?: string;
-  @IsInt() @IsNotEmpty() idUsuario: number;
+  /** Se ignora: el usuario es el de la sesión. */
+  @IsOptional() @IsInt() idUsuario?: number;
 }
 
 export class UpdateSaldoDigitalDto {

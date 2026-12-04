@@ -1,3 +1,4 @@
+import { contextoMovimiento } from '../common/movimiento-inventario';
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateProductoDto, UpdateProductoDto, QueryProductoDto } from './dto/producto.dto';
@@ -124,7 +125,7 @@ export class ProductsService {
     return p;
   }
 
-  async create(dto: CreateProductoDto) {
+  async create(dto: CreateProductoDto, userId?: number) {
     const data = normalizeProductoInput(dto);
     data.tipoProducto = data.tipoProducto ?? 'ESTANDAR';
     if (data.tipoProducto === 'DOSIFICADO') {
@@ -149,16 +150,20 @@ export class ProductsService {
     if (data.tipoProducto === 'MATERIA_PRIMA') ajustarUnidadesMateriaPrima(data, data.categoriaInsumo);
     return this.prisma.$transaction(async tx => {
       await bloquearCostos(tx);
+      // El stock con el que nace el producto queda en el historial como INICIAL.
+      await contextoMovimiento(tx, { usuario: userId, tipo: 'INICIAL', refTipo: 'PRODUCTO', motivo: dto.motivoStock?.trim() || 'Stock inicial al crear el producto' });
       const creado = await tx.productos.create({ data });
       if (creado.tipoProducto === 'MATERIA_PRIMA') await recalcularPorMateriasPrimas(tx, [creado.idProducto]);
       return creado;
     });
   }
 
-  async update(id: number, dto: UpdateProductoDto) {
+  async update(id: number, dto: UpdateProductoDto, userId?: number) {
     const data = normalizeProductoInput(dto);
     return this.prisma.$transaction(async tx => {
       await bloquearCostos(tx);
+      // Cambiar el stock desde el formulario de producto queda en el historial como MANUAL.
+      await contextoMovimiento(tx, { usuario: userId, tipo: 'MANUAL', refTipo: 'PRODUCTO', refId: id, motivo: dto.motivoStock?.trim() || 'Cambio manual en el formulario de producto' });
       const previo = await tx.productos.findUnique({ where: { idProducto: id } });
       if (!previo) throw new NotFoundException('Producto no encontrado');
       const tipo = data.tipoProducto ?? previo.tipoProducto;

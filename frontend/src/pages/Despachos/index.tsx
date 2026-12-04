@@ -20,6 +20,7 @@ import {
   Spin,
   Popconfirm,
   Tooltip,
+  Tabs,
 } from 'antd'
 import {
   SendOutlined,
@@ -33,6 +34,7 @@ import {
   MinusCircleOutlined,
 } from '@ant-design/icons'
 import { usePermissions } from '../../hooks/usePermissions'
+import { Devoluciones, HistorialDespachos } from './DespachosTabs'
 import { useAuth } from '../../hooks/useAuth'
 import { apiService } from '../../api/services/api'
 
@@ -219,7 +221,7 @@ const agruparPorMaquina = (filas: FilaPedido[], productosStockMap: Record<number
   )
 }
 
-const Despachos = () => {
+const DespachosPendientes = () => {
   const { usuario } = useAuth()
   const perm = usePermissions('despachos')
   const [cargando, setCargando] = useState(true)
@@ -928,5 +930,16 @@ const Despachos = () => {
     </div>
   )
 }
+
+const Despachos = () => (
+  <Tabs
+    destroyInactiveTabPane
+    items={[
+      { key: 'pendientes', label: 'Despachos pendientes', children: <DespachosPendientes /> },
+      { key: 'historial', label: 'Historial y anulaciones', children: <HistorialDespachos /> },
+      { key: 'devoluciones', label: 'Devoluciones de operadores', children: <Devoluciones /> },
+    ]}
+  />
+)
 
 export default Despachos

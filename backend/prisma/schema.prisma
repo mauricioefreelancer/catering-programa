@@ -43,6 +43,7 @@ model UsuariosSistema {
   historialMediosPago HistorialMediosPago[]
   visitasRegistradas Visitas[]
   parametrosActualizados ParametrosSistema[]
+  devolucionesRegistradas DevolucionesOperador[]
 
   @@map("USUARIOS_SISTEMA")
 }
@@ -123,6 +124,7 @@ model Operadores {
   ventasPorVisita  VentasPorVisita[]
   tesoreriaEfectivoNr TesoreriaEfectivoNr[]
   visitas Visitas[]
+  devolucionesOperador DevolucionesOperador[]
 
   @@map("OPERADORES")
 }
@@ -159,6 +161,8 @@ model Productos {
   tesoreriaFacturacionNrq TesoreriaFacturacionNrq[]
   stockProveedor StockProveedor[]
   lecturasNrq LecturasNrq[]
+  movimientosInventario MovimientosInventario[]
+  devolucionesOperador DevolucionesOperador[]
 
   @@map("PRODUCTOS")
 }
@@ -263,6 +267,7 @@ model MaquinasYTiendas {
   historialMediosPago HistorialMediosPago[]
   ventasPorVisita VentasPorVisita[]
   visitas Visitas[]
+  devolucionesOperador DevolucionesOperador[]
 
   @@map("MAQUINAS_Y_TIENDAS")
 }
@@ -320,6 +325,10 @@ model IngresosBodega {
   facturaNum    String                    @map("Factura_Num") @db.VarChar(100)
   observaciones String                    @map("Observaciones") @db.Text
   idUsuario      Int                       @map("ID_Usuario")
+  anulado          Boolean                   @default(false) @map("Anulado")
+  motivoAnulacion String?                  @map("Motivo_Anulacion") @db.Text
+  fechaAnulacion  DateTime?                @map("Fecha_Anulacion")
+  idUsuarioAnula  Int?                      @map("ID_Usuario_Anula")
 
   proveedor Proveedores @relation(fields: [idProveedor], references: [idProveedor], onDelete: Restrict, onUpdate: Cascade)
   usuario   UsuariosSistema @relation(fields: [idUsuario], references: [idUsuario], onDelete: Restrict, onUpdate: Cascade)
@@ -446,6 +455,8 @@ model DespachosBodega {
   idMapaMp       Int?                      @map("ID_Mapa_MP")
   stockAntes     Int                       @default(0) @map("Stock_Antes")
   stockDespues   Int                       @default(0) @map("Stock_Despues")
+  // Fila compensatoria: si es una anulación, apunta al despacho que anula (cantidad negativa).
+  idDespachoAnulado Int?                   @unique @map("ID_Despacho_Anulado")
 
   pedido  PedidosOperador @relation(fields: [idPedido], references: [idPedido], onDelete: Restrict, onUpdate: Cascade)
   usuario UsuariosSistema @relation(fields: [idUsuario], references: [idUsuario], onDelete: Restrict, onUpdate: Cascade)
@@ -632,4 +643,45 @@ model HistorialMediosPago {
   @@index([idMaquina, fechaCambio], map: "idx_historial_maquina_fecha")
   @@index([serialDispositivo, fechaCambio], map: "idx_historial_serial_fecha")
   @@map("HISTORIAL_MEDIOS_PAGO")
+}
+
+
+// Historial (kardex) de cada cambio del stock de un producto. Lo escribe un trigger de la base
+// (fn_kardex_stock) en TODO cambio de PRODUCTOS.Stock_Actual, venga de la aplicación o de un editor.
+model MovimientosInventario {
+  idMovimiento Int      @id @default(autoincrement()) @map("ID_Movimiento")
+  idProducto   Int      @map("ID_Producto")
+  fechaHora    DateTime @default(now()) @map("Fecha_Hora")
+  tipo         String   @map("Tipo") @db.VarChar(30)
+  cantidad     Int      @map("Cantidad")
+  stockAntes   Int      @map("Stock_Antes")
+  stockDespues Int      @map("Stock_Despues")
+  idUsuario    Int?     @map("ID_Usuario")
+  refTipo      String?  @map("Ref_Tipo") @db.VarChar(30)
+  refId        Int?     @map("Ref_Id")
+  motivo       String?  @map("Motivo") @db.Text
+
+  producto Productos @relation(fields: [idProducto], references: [idProducto], onDelete: Restrict, onUpdate: Cascade)
+
+  @@index([idProducto, fechaHora])
+  @@map("MOVIMIENTOS_INVENTARIO")
+}
+
+// Producto que un operador devuelve a bodega.
+model DevolucionesOperador {
+  idDevolucion Int      @id @default(autoincrement()) @map("ID_Devolucion")
+  idOperador   Int      @map("ID_Operador")
+  idProducto   Int      @map("ID_Producto")
+  idMaquina    Int?     @map("ID_Maquina")
+  cantidad     Int      @map("Cantidad")
+  motivo       String   @map("Motivo") @db.Text
+  fechaHora    DateTime @default(now()) @map("Fecha_Hora")
+  idUsuario    Int      @map("ID_Usuario")
+
+  operador Operadores       @relation(fields: [idOperador], references: [idOperador], onDelete: Restrict, onUpdate: Cascade)
+  producto Productos        @relation(fields: [idProducto], references: [idProducto], onDelete: Restrict, onUpdate: Cascade)
+  maquina  MaquinasYTiendas? @relation(fields: [idMaquina], references: [idMaquina], onDelete: SetNull, onUpdate: Cascade)
+  usuario  UsuariosSistema  @relation(fields: [idUsuario], references: [idUsuario], onDelete: Restrict, onUpdate: Cascade)
+
+  @@map("DEVOLUCIONES_OPERADOR")
 }
