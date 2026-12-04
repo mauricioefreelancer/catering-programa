@@ -59,7 +59,7 @@ export class PreciosClienteService {
           idProducto: dto.idProducto,
           precioVenta: new Prisma.Decimal(Number(dto.precioVenta)),
           margenActual: new Prisma.Decimal(Number(margen)),
-          alertaMargen: margen < umbral,
+          alertaMargen: dto.precioVenta > 0 && margen < umbral, // precio 0 = sin precio de venta (p. ej. Cliente Catering): no genera alerta
         },
       });
     } catch (e: any) {
@@ -91,7 +91,7 @@ export class PreciosClienteService {
     if (dto.precioVenta !== undefined) {
       data.precioVenta = new Prisma.Decimal(dto.precioVenta);
       data.margenActual = new Prisma.Decimal(margen);
-      data.alertaMargen = margen < umbral;
+      data.alertaMargen = precioVenta > 0 && margen < umbral;
       data.fechaUltimaActualizacion = new Date();
     }
     return this.prisma.preciosCliente.update({ where: { idPrecio: id }, data });
@@ -123,7 +123,7 @@ export class PreciosClienteService {
           data: {
             precioVenta: new Prisma.Decimal(precioVenta),
             margenActual: new Prisma.Decimal(margen),
-            alertaMargen: margen < umbral,
+            alertaMargen: precioVenta > 0 && margen < umbral, // precio 0 = sin precio de venta (p. ej. Cliente Catering): no genera alerta
             fechaUltimaActualizacion: new Date(),
           },
         });
@@ -160,7 +160,7 @@ export class PreciosClienteService {
           precioVenta: new Prisma.Decimal(nuevoPrecio),
           aumentoIpc: new Prisma.Decimal(dto.porcentaje),
           margenActual: new Prisma.Decimal(margen),
-          alertaMargen: margen < umbral,
+          alertaMargen: nuevoPrecio > 0 && margen < umbral, // precio 0 = sin precio de venta (p. ej. Cliente Catering): no genera alerta
           fechaUltimaActualizacion: new Date(),
         },
       });
