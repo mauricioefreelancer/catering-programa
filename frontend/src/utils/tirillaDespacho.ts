@@ -9,6 +9,8 @@ import { apiService } from '../api/services/api'
  * sale con letras rotas.
  */
 export const COLUMNAS_TXT = 30
+// RTF: Consolas 10 (1,94 mm por letra): 32 columnas = 62 mm, lo que cabe en el área imprimible de la TM-U220 (~63,5 mm).
+export const COLUMNAS_RTF = 32
 export const COLUMNAS_PDF = 33
 let COLUMNAS_TIRILLA = COLUMNAS_PDF
 const ANCHO_PAPEL_MM = 74
@@ -149,11 +151,11 @@ export async function descargarTirillaPdf(lote: number): Promise<TirillaDatos> {
  * fuente Consolas 11, así no hay que configurar la página. Alternativa cuando el .txt sale cortado en el ancho.
  */
 export const rtfTirilla = (d: TirillaDatos) => {
-  const lineas = construirTirilla(d, new Date(), COLUMNAS_TXT)
+  const lineas = construirTirilla(d, new Date(), COLUMNAS_RTF)
   const esc = (t: string) => t.replace(/\\/g, '\\\\').replace(/\{/g, '\\{').replace(/\}/g, '\\}')
-  const margen = 85 // ~1,5 mm
-  const alto = Math.max(3000, lineas.length * 270 + 2 * margen + 400)
-  return `{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0\\fmodern\\fcharset0 Consolas;}}\\paperw4195\\paperh${alto}\\margl${margen}\\margr${margen}\\margt${margen}\\margb${margen}\\f0\\fs22\n${lineas.map(l => esc(l) + '\\line').join('\n')}\n}`
+  const margen = 57 // 1 mm
+  const alto = Math.max(3000, lineas.length * 250 + 2 * margen + 400)
+  return `{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0\\fmodern\\fcharset0 Consolas;}}\\paperw4195\\paperh${alto}\\margl${margen}\\margr${margen}\\margt${margen}\\margb${margen}\\f0\\fs20\n${lineas.map(l => esc(l) + '\\line').join('\n')}\n}`
 }
 
 export async function descargarTirillaRtf(lote: number): Promise<TirillaDatos> {

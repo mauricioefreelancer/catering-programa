@@ -993,19 +993,21 @@ const DespachosPendientes = () => {
         onCancel={() => setTirillas(null)}
         footer={<Button onClick={() => setTirillas(null)}>Cerrar</Button>}
       >
-        <p>El despacho quedó registrado. Descarga la tirilla (archivo de texto): ábrela con el Bloc de notas, fuente Consolas 11, e imprímela para la canastilla de alistamiento.</p>
+        <p>El despacho quedó registrado. Descarga la tirilla para imprimirla y ponerla en la canastilla de alistamiento.</p>
         <Space direction="vertical">
           {(tirillas ?? []).map((t) => (
-            <Button key={t.lote} type="primary" icon={<FileTextOutlined />} loading={bajandoTirilla === t.lote} onClick={() => bajarTirilla(t.lote)}>
+            <Button key={t.lote} type="primary" icon={<FileTextOutlined />} loading={bajandoTirilla === t.lote} onClick={() => bajarTirillaRtf(t.lote)}>
               Descargar tirilla · despacho {t.lote} · máquina {t.serial}
             </Button>
           ))}
         </Space>
-        <div style={{ marginTop: 16, fontSize: 12, color: '#8c8c8c' }}>
-          Con el Bloc de notas: Archivo → Configurar página → márgenes izquierdo y derecho en 2 mm (superior e inferior en 0) y tamaño de papel de 7,4 cm. Se configura una sola vez.
-          {' '}¿Prefiere no configurar nada? Use la versión WordPad, que ya trae el papel y los márgenes:
+        <div style={{ marginTop: 12, fontSize: 12, color: '#8c8c8c' }}>
+          Se descarga un archivo .rtf: ábrelo con WordPad (o Word) e imprime. Ya trae el papel de 7,4 cm, los márgenes casi en cero y 32 columnas (fuente Consolas 10): las cantidades salen al lado del producto y no hay que configurar nada.
+        </div>
+        <div style={{ marginTop: 8, fontSize: 12, color: '#8c8c8c' }}>
+          Alternativa para el Bloc de notas (.txt): su margen por defecto es de 20 mm a cada lado y por eso parte las líneas; hay que cambiarlo en Archivo → Configurar página (izquierdo y derecho en 2 mm).
           {' '}{(tirillas ?? []).map((t) => (
-            <Button key={t.lote} size="small" type="link" loading={bajandoTirilla === t.lote} onClick={() => bajarTirillaRtf(t.lote)}>WordPad · despacho {t.lote}</Button>
+            <Button key={t.lote} size="small" type="link" loading={bajandoTirilla === t.lote} onClick={() => bajarTirilla(t.lote)}>Bloc de notas · despacho {t.lote}</Button>
           ))}
         </div>
       </Modal>

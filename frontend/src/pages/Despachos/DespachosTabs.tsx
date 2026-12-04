@@ -102,6 +102,10 @@ export function HistorialDespachos() {
       setObjetivo(null); setMotivo(''); await cargar()
     } catch (e: any) { message.error(errorDe(e)) } finally { setEnviando(false) }
   }
+  const tirillaRtf = async (lote: number) => {
+    setBajando(lote)
+    try { await descargarTirillaRtf(lote) } catch (e: any) { message.error(errorDe(e)) } finally { setBajando(null) }
+  }
   const tirilla = async (lote: number) => {
     setBajando(lote)
     try { await descargarTirilla(lote) } catch (e: any) { message.error(errorDe(e)) } finally { setBajando(null) }
@@ -131,8 +135,8 @@ export function HistorialDespachos() {
           {
             title: 'Acciones', width: 310, render: (_: any, r: any) => (
               <Space>
-                <Button size="small" icon={<FileTextOutlined />} loading={bajando === r.lote} onClick={() => tirilla(r.lote)}>Tirilla</Button>
-                <Button size="small" type="link" onClick={async () => { try { await descargarTirillaRtf(r.lote) } catch (e: any) { message.error(errorDe(e)) } }}>WordPad</Button>
+                <Button size="small" icon={<FileTextOutlined />} loading={bajando === r.lote} onClick={() => tirillaRtf(r.lote)}>Tirilla</Button>
+                <Button size="small" type="link" onClick={() => tirilla(r.lote)}>.txt</Button>
                 {perm.eliminar && r.estado !== 'ANULADO' && r.lineas > 0 && (
                   <Button size="small" danger icon={<StopOutlined />} onClick={() => { setMotivo(''); setObjetivo(r) }}>Anular despacho</Button>
                 )}
