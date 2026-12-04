@@ -4,7 +4,7 @@ import { FileTextOutlined, ReloadOutlined, StopOutlined } from '@ant-design/icon
 import dayjs from 'dayjs'
 import { usePermissions } from '../../hooks/usePermissions'
 import { apiService } from '../../api/services/api'
-import { descargarTirilla } from '../../utils/tirillaDespacho'
+import { descargarTirilla, descargarTirillaRtf } from '../../utils/tirillaDespacho'
 
 const { Text } = Typography
 const { RangePicker } = DatePicker
@@ -129,9 +129,10 @@ export function HistorialDespachos() {
           { title: 'Registró', dataIndex: 'usuario', width: 140 },
           { title: 'Estado', dataIndex: 'estado', width: 110, render: (v: string) => (v === 'ANULADO' ? <Tag color="red">Anulado</Tag> : v === 'PARCIAL' ? <Tag color="orange">Anulado en parte</Tag> : <Tag color="green">Vigente</Tag>) },
           {
-            title: 'Acciones', width: 240, render: (_: any, r: any) => (
+            title: 'Acciones', width: 310, render: (_: any, r: any) => (
               <Space>
                 <Button size="small" icon={<FileTextOutlined />} loading={bajando === r.lote} onClick={() => tirilla(r.lote)}>Tirilla</Button>
+                <Button size="small" type="link" onClick={async () => { try { await descargarTirillaRtf(r.lote) } catch (e: any) { message.error(errorDe(e)) } }}>WordPad</Button>
                 {perm.eliminar && r.estado !== 'ANULADO' && r.lineas > 0 && (
                   <Button size="small" danger icon={<StopOutlined />} onClick={() => { setMotivo(''); setObjetivo(r) }}>Anular despacho</Button>
                 )}

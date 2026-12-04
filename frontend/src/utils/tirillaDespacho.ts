@@ -143,3 +143,29 @@ export async function descargarTirillaPdf(lote: number): Promise<TirillaDatos> {
   pdfTirilla(construirTirilla(datos, new Date(), COLUMNAS_PDF)).save(nombreArchivo(datos, lote, 'pdf'))
   return datos
 }
+
+/**
+ * Versión en RTF (se abre con WordPad o Word): trae dentro el papel de 74 mm, los márgenes casi en cero y la
+ * fuente Consolas 11, así no hay que configurar la página. Alternativa cuando el .txt sale cortado en el ancho.
+ */
+export const rtfTirilla = (d: TirillaDatos) => {
+  const lineas = construirTirilla(d, new Date(), COLUMNAS_TXT)
+  const esc = (t: string) => t.replace(/\\/g, '\\\\').replace(/\{/g, '\\{').replace(/\}/g, '\\}')
+  const margen = 85 // ~1,5 mm
+  const alto = Math.max(3000, lineas.length * 270 + 2 * margen + 400)
+  return `{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0\\fmodern\\fcharset0 Consolas;}}\\paperw4195\\paperh${alto}\\margl${margen}\\margr${margen}\\margt${margen}\\margb${margen}\\f0\\fs22\n${lineas.map(l => esc(l) + '\\line').join('\n')}\n}`
+}
+
+export async function descargarTirillaRtf(lote: number): Promise<TirillaDatos> {
+  const datos = await apiService.get<TirillaDatos>(`/despachos/tirilla/${lote}`)
+  const blob = new Blob([rtfTirilla(datos)], { type: 'application/rtf' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = nombreArchivo(datos, lote, 'rtf')
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+  return datos
+}

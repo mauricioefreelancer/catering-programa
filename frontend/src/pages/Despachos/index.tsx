@@ -36,7 +36,7 @@ import {
 } from '@ant-design/icons'
 import { usePermissions } from '../../hooks/usePermissions'
 import { Devoluciones, HistorialDespachos } from './DespachosTabs'
-import { descargarTirilla } from '../../utils/tirillaDespacho'
+import { descargarTirilla, descargarTirillaRtf } from '../../utils/tirillaDespacho'
 import { useAuth } from '../../hooks/useAuth'
 import { apiService } from '../../api/services/api'
 
@@ -279,8 +279,13 @@ const DespachosPendientes = () => {
     setEnviandoEliminar(true)
     try {
       // La más reciente primero: el sistema solo permite eliminar la última visita de la máquina.
-      for (const id of visitas) await apiService.post(`/pedidos-operador/visitas/${id}/anular`, { motivo: motivoEliminar.trim() })
-      message.success(`Pedido de la máquina ${eliminando.serial} eliminado: el operador puede volver a hacerlo`)
+      let parcial = false
+      for (const id of visitas) {
+        const r: any = await apiService.post(`/pedidos-operador/visitas/${id}/eliminar-pendiente`, { motivo: motivoEliminar.trim() })
+        if (r?.parcial) parcial = true
+      }
+      if (parcial) message.success(`Se eliminó lo que estaba pendiente de la máquina ${eliminando.serial}. Lo ya despachado no se tocó (para deshacerlo use Historial y anulaciones).`, 8)
+      else message.success(`Pedido de la máquina ${eliminando.serial} eliminado: el operador puede volver a hacerlo`)
       setEliminando(null); setMotivoEliminar('')
     } catch (e: any) {
       message.error(`No se pudo eliminar el pedido: ${e?.response?.data?.message ?? e?.message ?? 'error'}`, 8)
@@ -300,6 +305,17 @@ const DespachosPendientes = () => {
       message.error(`No se pudo adelantar el despacho: ${e?.response?.data?.message ?? e?.message ?? 'error'}`)
     } finally {
       setAdelantando(null)
+    }
+  }
+
+  const bajarTirillaRtf = async (lote: number) => {
+    setBajandoTirilla(lote)
+    try {
+      await descargarTirillaRtf(lote)
+    } catch (e: any) {
+      message.error(`No se pudo generar la tirilla: ${e?.response?.data?.message ?? e?.message ?? 'error'}`)
+    } finally {
+      setBajandoTirilla(null)
     }
   }
 
@@ -967,7 +983,7 @@ const DespachosPendientes = () => {
         onCancel={() => setEliminando(null)}
         onOk={eliminarPedido}
       >
-        <p>El pedido de {eliminando?.operadorNombre} se elimina y no se despacha. La máquina vuelve a aparecer en el panel del operador para que registre el pedido correcto. El registro queda guardado con el motivo.</p>
+        <p>El pedido de {eliminando?.operadorNombre} se elimina y no se despacha: la máquina vuelve a aparecer en el panel del operador para que registre el pedido correcto. Si de ese pedido ya salió algo en un despacho, eso no se toca: solo se eliminan las líneas que siguen pendientes. El registro queda guardado con el motivo.</p>
         <Input.TextArea rows={3} placeholder="Motivo (obligatorio)" value={motivoEliminar} onChange={(e) => setMotivoEliminar(e.target.value)} />
       </Modal>
 
@@ -985,6 +1001,13 @@ const DespachosPendientes = () => {
             </Button>
           ))}
         </Space>
+        <div style={{ marginTop: 16, fontSize: 12, color: '#8c8c8c' }}>
+          Con el Bloc de notas: Archivo → Configurar página → márgenes izquierdo y derecho en 2 mm (superior e inferior en 0) y tamaño de papel de 7,4 cm. Se configura una sola vez.
+          {' '}¿Prefiere no configurar nada? Use la versión WordPad, que ya trae el papel y los márgenes:
+          {' '}{(tirillas ?? []).map((t) => (
+            <Button key={t.lote} size="small" type="link" loading={bajandoTirilla === t.lote} onClick={() => bajarTirillaRtf(t.lote)}>WordPad · despacho {t.lote}</Button>
+          ))}
+        </div>
       </Modal>
 
       <Modal

@@ -126,6 +126,39 @@ export class OperadorPedidoService {
     );
   }
 
+  /**
+   * "Eliminar pedido" desde Despachos. Si la visita no tiene nada despachado se anula completa (la máquina
+   * vuelve a quedar disponible para el operador). Si ya salió parte (p. ej. un despacho anterior que quedó por
+   * partes), NO se toca lo despachado: solo se cancelan las líneas que siguen pendientes sin ninguna unidad entregada.
+   */
+  async eliminarPedidoPendiente(idVisita: number, motivo: string, userId: number) {
+    const visita = await this.prisma.visitas.findUnique({
+      where: { idVisita }, include: { pedidos: { include: { despachosBodega: { select: { cantDespachada: true } } } } },
+    });
+    if (!visita) throw new NotFoundException('Visita no encontrada');
+    if (visita.estado === 'ANULADA') throw new BadRequestException('Esta visita ya está anulada');
+    const neto = (p: { despachosBodega: { cantDespachada: number }[] }) => p.despachosBodega.reduce((t, d) => t + d.cantDespachada, 0);
+    if (!visita.pedidos.some(p => neto(p) !== 0)) {
+      return { ...(await this.anularVisita(idVisita, motivo, userId)), parcial: false };
+    }
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT set_config('app.current_user_id', ${String(userId)}, TRUE)`;
+      await tx.$queryRaw`SELECT "ID_Visita" FROM "VISITAS" WHERE "ID_Visita" = ${idVisita} FOR UPDATE`;
+      const pedidos = await tx.pedidosOperador.findMany({
+        where: { idGrupo: idVisita }, orderBy: { idPedido: 'asc' }, include: { despachosBodega: { select: { cantDespachada: true } } },
+      });
+      const aEliminar = pedidos.filter(p => p.estado === EstadoPedido.PENDIENTE && neto(p) === 0);
+      if (!aEliminar.length) throw new BadRequestException('No hay líneas pendientes sin despachar en este pedido.');
+      await tx.pedidosOperador.updateMany({
+        where: { idPedido: { in: aEliminar.map(p => p.idPedido) } },
+        data: { estado: EstadoPedido.ANULADO, pendienteCongelado: null },
+      });
+      const quedanAbiertos = pedidos.some(p => !aEliminar.includes(p) && (p.estado === EstadoPedido.PENDIENTE || p.estado === EstadoPedido.PARCIAL));
+      if (!quedanAbiertos) await tx.visitas.updateMany({ where: { idVisita, estado: 'REGISTRADA' }, data: { estado: 'DESPACHADA' } });
+      return { idVisita, parcial: true, lineasEliminadas: aEliminar.length, lineasConservadas: pedidos.length - aEliminar.length };
+    }, { timeout: 60000, maxWait: 30000 });
+  }
+
   async create(dto: CreatePedidoOperadorDto, userId?: number | null) {
     const tolerancias = await this.parametros.tolerancias();
     return this.prisma.$transaction(

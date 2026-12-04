@@ -29,6 +29,13 @@ export class OperadorPedidoController {
   }
 
   /** Solo administradores (permiso de eliminar en pedidos): hoy Engenitix y el rol Administrador. */
+  /** Despachos → "Eliminar pedido": anula el pedido completo o, si ya salió parte, solo lo que sigue pendiente. */
+  @Post('visitas/:id/eliminar-pendiente')
+  @Permissions('pedidosOperador', 'eliminar')
+  eliminarPendiente(@Param('id') id: string, @Body() dto: AnularVisitaDto, @Req() req: Request) {
+    return this.srv.eliminarPedidoPendiente(+id, dto.motivo, this.userId(req) ?? (() => { throw new UnauthorizedException(); })());
+  }
+
   @Post('visitas/:id/anular')
   @Permissions('pedidosOperador', 'eliminar')
   anularVisita(@Param('id') id: string, @Body() dto: AnularVisitaDto, @Req() req: Request) {
