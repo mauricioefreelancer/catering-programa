@@ -16,19 +16,19 @@ const MobileLayout = () => {
     return rol.includes('operador') || perfil === 'operador' || perfil === 'operario' || Number(usuario?.idRol) === 4
   })()
 
-  const userMenu = esOperador
-    ? []
-    : [
-        {
-          key: 'logout',
-          icon: <LogoutOutlined />,
-          label: 'Cerrar Sesión',
-          onClick: () => {
-            logout()
-            navigate('/login', { replace: true })
-          },
-        },
-      ]
+  // Todos los usuarios, incluido el operador, pueden cerrar sesión desde el botón de perfil.
+  // El operador vuelve a su propia pantalla de ingreso; los demás, al ingreso general.
+  const userMenu = [
+    {
+      key: 'logout',
+      icon: <LogoutOutlined />,
+      label: 'Cerrar Sesión',
+      onClick: () => {
+        logout()
+        navigate(esOperador ? '/operador' : '/login', { replace: true })
+      },
+    },
+  ]
 
   return (
     <Layout style={{ minHeight: '100vh', background: '#f5f7fa' }}>
@@ -56,19 +56,13 @@ const MobileLayout = () => {
           </Title>
         </Space>
         <Space size={8}>
-          {userMenu.length > 0 ? (
-            <Dropdown menu={{ items: userMenu }} placement="bottomRight">
-              <div style={{ cursor: 'pointer' }}>
-                <Avatar style={{ backgroundColor: 'white', color: '#1677ff' }} icon={<UserOutlined />}>
-                  {usuario?.nombre?.charAt(0)}
-                </Avatar>
-              </div>
-            </Dropdown>
-          ) : (
-            <Avatar style={{ backgroundColor: 'white', color: '#1677ff', cursor: 'default' }} icon={<UserOutlined />}>
-              {usuario?.nombre?.charAt(0)}
-            </Avatar>
-          )}
+          <Dropdown menu={{ items: userMenu }} placement="bottomRight" trigger={['click']}>
+            <div style={{ cursor: 'pointer' }} role="button" aria-label="Menú del perfil">
+              <Avatar style={{ backgroundColor: 'white', color: '#1677ff' }} icon={<UserOutlined />}>
+                {usuario?.nombre?.charAt(0)}
+              </Avatar>
+            </div>
+          </Dropdown>
         </Space>
       </Header>
       <Content style={{ padding: 12, paddingBottom: 24 }}>
