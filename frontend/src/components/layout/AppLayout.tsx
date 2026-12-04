@@ -24,6 +24,7 @@ import {
   CloseOutlined,
   MobileOutlined,
   ExperimentOutlined,
+  AppstoreOutlined,
 } from '@ant-design/icons'
 import type { MenuProps } from 'antd'
 import { Outlet, useLocation, useNavigate, Link } from 'react-router-dom'
@@ -142,6 +143,9 @@ const AppLayout = () => {
     }
     if (hasPermission('inventario') || hasPermission('ingresos')) {
       items.push({ key: '/ingresos', icon: <InboxOutlined />, label: <Link to="/ingresos">Ingresos Bodega</Link> })
+    }
+    if (hasPermission('inventarioGeneral')) {
+      items.push({ key: '/inventario-bodega', icon: <AppstoreOutlined />, label: <Link to="/inventario-bodega">Inventario</Link> })
     }
     if (hasPermission('pedidosOperador')) {
       items.push({ key: '/pedidos', icon: <OrderedListOutlined />, label: <Link to="/pedidos">Pedidos Operadores</Link> })

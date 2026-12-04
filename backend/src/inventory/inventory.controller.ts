@@ -23,6 +23,10 @@ export class InventoryController {
   @Post('ingresos-bodega/:id/anular') @Permissions('inventario', 'eliminar')
   anular(@Param('id') id: string, @Body() dto: AnularDto, @Req() req: any) { return this.srv.anular(+id, dto.motivo, usuarioSesion(req)); }
 
+  /** Solo lectura de existencias: lo usa el módulo "Inventario" del perfil Bodega. */
+  @Get('inventario/general') @Permissions('inventarioGeneral', 'ver', ['inventario', 'ver'])
+  general(@Query() q: { skip?: string; take?: string }) { return this.srv.general(q); }
+
   @Post('inventario/ajustes') @Permissions('inventario', 'crear')
   ajustar(@Body() dto: AjusteInventarioDto, @Req() req: any) { return this.srv.ajustar(dto, usuarioSesion(req)); }
   @Get('inventario/movimientos') @Permissions('inventario', 'ver') movimientos(@Query() q: QueryMovimientosDto) { return this.srv.movimientos(q); }

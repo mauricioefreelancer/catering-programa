@@ -12,6 +12,7 @@ import Precios from '../pages/Precios'
 import Operadores from '../pages/Operadores'
 import Maquinas from '../pages/Maquinas'
 import Ingresos from '../pages/Ingresos'
+import InventarioBodega from '../pages/InventarioBodega'
 import Despachos from '../pages/Despachos'
 import PedidosOperador from '../pages/Pedidos'
 import Efectivo from '../pages/Tesoreria/Efectivo'
@@ -146,6 +147,14 @@ export const routes = createBrowserRouter([
         element: (
           <PermissionRoute modulo="maquinas" accion="ver">
             <Maquinas />
+          </PermissionRoute>
+        ),
+      },
+      {
+        path: 'inventario-bodega',
+        element: (
+          <PermissionRoute modulo="inventarioGeneral" accion="ver">
+            <InventarioBodega />
           </PermissionRoute>
         ),
       },

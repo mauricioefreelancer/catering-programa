@@ -38,6 +38,24 @@ export class InventoryService {
     return ing;
   }
 
+  /** Inventario general de bodega: solo existencias (sin costos ni precios), para consulta. */
+  async general(query: { skip?: string; take?: string }) {
+    const { skip, take } = paginar(query);
+    const where: Prisma.ProductosWhereInput = { tipoProducto: { not: 'DOSIFICADO' } };
+    const [data, total] = await Promise.all([
+      this.prisma.productos.findMany({
+        where, skip, take, orderBy: [{ tipoProducto: 'asc' }, { nombreProducto: 'asc' }],
+        select: {
+          idProducto: true, codigoBarras: true, nombreProducto: true, tipoProducto: true, categoriaInsumo: true,
+          unidadCompra: true, stockActual: true, stockMin: true, stockMax: true, estado: true,
+          proveedor: { select: { razonSocial: true } },
+        },
+      }),
+      this.prisma.productos.count({ where }),
+    ]);
+    return { data, total, skip, take };
+  }
+
   /** Último costo de compra vigente (ignora ingresos anulados). */
   private ultimaCompra(tx: Prisma.TransactionClient, idProducto: number) {
     return tx.detalleIngresos.findFirst({
