@@ -460,6 +460,8 @@ model DespachosBodega {
   stockDespues   Int                       @default(0) @map("Stock_Despues")
   // Fila compensatoria: si es una anulación, apunta al despacho que anula (cantidad negativa).
   idDespachoAnulado Int?                   @unique @map("ID_Despacho_Anulado")
+  /// Despacho al que pertenece (todo lo despachado a una máquina en una misma confirmación).
+  lote             Int?                      @map("Lote")
   // Precio de venta del cliente al momento del despacho y valor (cantidad × precio, sin IVA). Solo snacks.
   precioUnitario   Decimal?                 @map("Precio_Unitario") @db.Decimal(18, 2)
   valor            Decimal                  @default(0) @map("Valor") @db.Decimal(18, 2)
@@ -467,7 +469,10 @@ model DespachosBodega {
   pedido  PedidosOperador @relation(fields: [idPedido], references: [idPedido], onDelete: Restrict, onUpdate: Cascade)
   usuario UsuariosSistema @relation(fields: [idUsuario], references: [idUsuario], onDelete: Restrict, onUpdate: Cascade)
   mapaMp  MapaMateriaPrima? @relation(fields: [idMapaMp], references: [idMapaMp], onDelete: SetNull, onUpdate: Cascade)
+  anulacion DespachosBodega? @relation("AnulacionDespacho")
+  anula     DespachosBodega? @relation("AnulacionDespacho", fields: [idDespachoAnulado], references: [idDespacho], onDelete: Restrict, onUpdate: Cascade)
 
+  @@index([lote])
   @@map("DESPACHOS_BODEGA")
 }
 

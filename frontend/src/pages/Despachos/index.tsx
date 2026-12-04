@@ -260,13 +260,13 @@ const DespachosPendientes = () => {
   const [pendientesAgrupados, setPendientesAgrupados] = useState<PendienteAgrupado[]>([])
   const [filtroBuscar, setFiltroBuscar] = useState('')
   const [filtroOperador, setFiltroOperador] = useState<number | undefined>()
-  const [tirillas, setTirillas] = useState<{ idVisita: number; serial: string }[] | null>(null)
+  const [tirillas, setTirillas] = useState<{ lote: number; serial: string }[] | null>(null)
   const [bajandoTirilla, setBajandoTirilla] = useState<number | null>(null)
 
-  const bajarTirilla = async (idVisita: number) => {
-    setBajandoTirilla(idVisita)
+  const bajarTirilla = async (lote: number) => {
+    setBajandoTirilla(lote)
     try {
-      await descargarTirilla(idVisita)
+      await descargarTirilla(lote)
     } catch (e: any) {
       message.error(`No se pudo generar la tirilla: ${e?.response?.data?.message ?? e?.message ?? 'error'}`)
     } finally {
@@ -453,11 +453,11 @@ const DespachosPendientes = () => {
           observaciones: i.sinStock ? undefined : `Despacho ${grupo.serial} - ${i.nombreProducto}`,
         })),
       }
-      const res = await apiService.post<{ despachos: { cantDespachada: number }[]; visitas?: number[]; noDespachados?: any[] }>('/despachos', body)
+      const res = await apiService.post<{ despachos: { cantDespachada: number }[]; visitas?: number[]; lotes?: { lote: number; idVisita: number | null; serial: string }[]; noDespachados?: any[] }>('/despachos', body)
       const unidades = res.despachos.reduce((total, d) => total + d.cantDespachada, 0)
       const noRepuestos = grupo.items.filter((i) => i.noReponer).length
       message.success(`${unidades} unidades despachadas; ${noRepuestos} pedidos cerrados como No reponer.`)
-      if (res.visitas?.length) setTirillas(res.visitas.map((idVisita) => ({ idVisita, serial: grupo.serial })))
+      if (res.lotes?.length) setTirillas(res.lotes.map((l) => ({ lote: l.lote, serial: l.serial || grupo.serial })))
       await cargar(true)
     } catch (e: any) {
       console.error('[Despachos] confirmar error:', e)
@@ -879,8 +879,8 @@ const DespachosPendientes = () => {
         <p>El despacho quedó registrado. Descarga la tirilla para imprimirla y ponerla en la canastilla de alistamiento.</p>
         <Space direction="vertical">
           {(tirillas ?? []).map((t) => (
-            <Button key={t.idVisita} type="primary" icon={<FileTextOutlined />} loading={bajandoTirilla === t.idVisita} onClick={() => bajarTirilla(t.idVisita)}>
-              Descargar tirilla · máquina {t.serial}
+            <Button key={t.lote} type="primary" icon={<FileTextOutlined />} loading={bajandoTirilla === t.lote} onClick={() => bajarTirilla(t.lote)}>
+              Descargar tirilla · despacho {t.lote} · máquina {t.serial}
             </Button>
           ))}
         </Space>

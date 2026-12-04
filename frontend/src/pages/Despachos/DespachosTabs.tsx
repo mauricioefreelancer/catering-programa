@@ -18,10 +18,60 @@ const fechaHora = (v: string) => (v ? dayjs(v).format('DD/MM/YYYY HH:mm') : '')
 const lista = (r: any): any[] => (Array.isArray(r) ? r : r?.data ?? [])
 const rangoPorDefecto = () => [dayjs().subtract(30, 'day'), dayjs()] as [dayjs.Dayjs, dayjs.Dayjs]
 
-/** Despachos ya hechos, con la opción de anularlos (devuelve el stock a bodega). */
+const pesos = (v: number) => `$ ${Math.round(Number(v) || 0).toLocaleString('es-CO')}`
+
+/** Detalle de un despacho: los productos que salieron (y los que no). Se carga al abrir la fila. */
+function ProductosDelDespacho({ lote, puedeAnular, onCambio }: { lote: number; puedeAnular: boolean; onCambio: () => void }) {
+  const [filas, setFilas] = useState<any[]>([])
+  const [cargando, setCargando] = useState(true)
+  const [objetivo, setObjetivo] = useState<any | null>(null)
+  const [motivo, setMotivo] = useState('')
+  const [enviando, setEnviando] = useState(false)
+  const cargar = useCallback(async () => {
+    setCargando(true)
+    try { setFilas(await apiService.get(`/despachos/lote/${lote}`)) } catch (e: any) { message.error(errorDe(e)) } finally { setCargando(false) }
+  }, [lote])
+  useEffect(() => { cargar() }, [cargar])
+  const anular = async () => {
+    if (motivo.trim().length < 3) { message.warning('Escribe el motivo de la anulación'); return }
+    setEnviando(true)
+    try {
+      await apiService.post(`/despachos/${objetivo.idDespacho}/anular`, { motivo: motivo.trim() })
+      message.success('Producto anulado: el stock volvió a bodega y el pedido quedó pendiente')
+      setObjetivo(null); setMotivo(''); await cargar(); onCambio()
+    } catch (e: any) { message.error(errorDe(e)) } finally { setEnviando(false) }
+  }
+  return (
+    <>
+      <Table
+        rowKey="idDespacho" size="small" loading={cargando} dataSource={filas} pagination={false}
+        columns={[
+          { title: 'Esp.', dataIndex: 'espiral', width: 70 },
+          { title: 'Producto', dataIndex: 'producto' },
+          { title: 'Cantidad', dataIndex: 'cantidad', align: 'right' as const, width: 90, render: (v: number, r: any) => (r.despachado ? v : <Tag>No se despachó</Tag>) },
+          { title: 'Precio', dataIndex: 'precio', align: 'right' as const, width: 110, render: (v: number | null, r: any) => (r.despachado && v != null ? pesos(v) : '—') },
+          { title: 'Valor', dataIndex: 'valor', align: 'right' as const, width: 120, render: (v: number, r: any) => (r.despachado && r.precio != null ? pesos(v) : '—') },
+          { title: 'Detalle', dataIndex: 'observaciones', render: (v: string | null, r: any) => (r.anulado ? <Tag color="red">Anulado</Tag> : v || '') },
+          {
+            title: '', width: 100, render: (_: any, r: any) => puedeAnular && r.despachado && !r.anulado
+              ? <Button size="small" danger icon={<StopOutlined />} onClick={() => { setMotivo(''); setObjetivo(r) }}>Anular</Button> : null,
+          },
+        ]}
+      />
+      <Modal open={!!objetivo} title="Anular un producto del despacho" okText="Anular" okButtonProps={{ danger: true, loading: enviando }} cancelText="Cancelar"
+        onCancel={() => setObjetivo(null)} onOk={anular}>
+        <Text>{objetivo ? `Se devolverán ${objetivo.cantidad} unidades de «${objetivo.producto}» a bodega y esa línea del pedido quedará pendiente de nuevo.` : ''}</Text>
+        <TextArea rows={3} style={{ marginTop: 12 }} placeholder="Motivo (obligatorio)" value={motivo} onChange={(e) => setMotivo(e.target.value)} />
+      </Modal>
+    </>
+  )
+}
+
+/** Despachos ya hechos (uno por máquina y confirmación): se abre cada uno para ver sus productos, imprimir su tirilla o anularlo. */
 export function HistorialDespachos() {
   const perm = usePermissions('despachos')
   const [rango, setRango] = useState(rangoPorDefecto())
+  const [buscar, setBuscar] = useState('')
   const [data, setData] = useState<any[]>([])
   const [total, setTotal] = useState(0)
   const [pagina, setPagina] = useState(1)
@@ -30,64 +80,69 @@ export function HistorialDespachos() {
   const [objetivo, setObjetivo] = useState<any | null>(null)
   const [motivo, setMotivo] = useState('')
   const [enviando, setEnviando] = useState(false)
+  const [bajando, setBajando] = useState<number | null>(null)
   const cargar = useCallback(async () => {
     setCargando(true)
     try {
-      const r: any = await apiService.get('/despachos/historial', { take: PAGINA, skip: (pagina - 1) * PAGINA, fechaDesde: rango[0].format('YYYY-MM-DD'), fechaHasta: rango[1].format('YYYY-MM-DD') })
+      const r: any = await apiService.get('/despachos/historial', {
+        take: PAGINA, skip: (pagina - 1) * PAGINA, buscar: buscar.trim() || undefined,
+        fechaDesde: rango[0].format('YYYY-MM-DD'), fechaHasta: rango[1].format('YYYY-MM-DD'),
+      })
       setData(lista(r)); setTotal(Number(r?.total ?? 0))
     } catch (e: any) { message.error(errorDe(e)) } finally { setCargando(false) }
-  }, [rango, pagina])
-  useEffect(() => { cargar() }, [cargar])
+  }, [rango, pagina, buscar])
+  useEffect(() => { const t = setTimeout(cargar, 250); return () => clearTimeout(t) }, [cargar])
   const anular = async () => {
     if (motivo.trim().length < 3) { message.warning('Escribe el motivo de la anulación'); return }
     setEnviando(true)
     try {
-      await apiService.post(`/despachos/${objetivo.idDespacho}/anular`, { motivo: motivo.trim() })
+      await apiService.post(`/despachos/lote/${objetivo.lote}/anular`, { motivo: motivo.trim() })
       message.success('Despacho anulado: el stock volvió a bodega y el pedido quedó pendiente')
       setObjetivo(null); setMotivo(''); await cargar()
     } catch (e: any) { message.error(errorDe(e)) } finally { setEnviando(false) }
+  }
+  const tirilla = async (lote: number) => {
+    setBajando(lote)
+    try { await descargarTirilla(lote) } catch (e: any) { message.error(errorDe(e)) } finally { setBajando(null) }
   }
   return (
     <Card>
       <Space style={{ marginBottom: 12 }} wrap>
         <RangePicker value={rango} onChange={(v) => { if (v && v[0] && v[1]) { setRango([v[0], v[1]]); setPagina(1) } }} format="DD/MM/YYYY" allowClear={false} />
+        <Input allowClear placeholder="Buscar máquina, cliente u operador" value={buscar} onChange={(e) => { setBuscar(e.target.value); setPagina(1) }} style={{ width: 300 }} />
         <Button icon={<ReloadOutlined />} onClick={cargar} loading={cargando}>Recargar</Button>
       </Space>
       <Table
-        rowKey="idDespacho" size="small" loading={cargando} dataSource={data} scroll={{ x: 1000 }}
-        pagination={{ current: pagina, pageSize: PAGINA, total, showSizeChanger: false, onChange: setPagina, showTotal: (t) => `Total ${t} movimientos` }}
+        rowKey="lote" size="small" loading={cargando} dataSource={data} scroll={{ x: 1100 }}
+        pagination={{ current: pagina, pageSize: PAGINA, total, showSizeChanger: false, onChange: setPagina, showTotal: (t) => `Total ${t} despachos` }}
+        expandable={{ expandedRowRender: (r: any) => <ProductosDelDespacho lote={r.lote} puedeAnular={!!perm.eliminar} onCambio={cargar} /> }}
         columns={[
-          { title: '#', dataIndex: 'idDespacho', width: 70 },
+          { title: 'Despacho #', dataIndex: 'lote', width: 100, render: (v: number) => <strong>{v}</strong> },
           { title: 'Fecha', dataIndex: 'fechaHora', render: fechaHora, width: 150 },
-          { title: 'Máquina', dataIndex: 'serial' },
-          { title: 'Producto', dataIndex: 'producto' },
+          { title: 'Máquina', dataIndex: 'serial', width: 130 },
+          { title: 'Cliente', dataIndex: 'cliente' },
           { title: 'Operador', dataIndex: 'operador' },
-          { title: 'Cantidad', dataIndex: 'cantidad', align: 'right' as const, render: (v: number) => <Text strong type={v < 0 ? 'danger' : undefined}>{v}</Text> },
-          { title: 'Stock', align: 'right' as const, render: (_: any, r: any) => `${r.stockAntes} → ${r.stockDespues}` },
-          { title: 'Registró', dataIndex: 'usuario' },
+          { title: 'Productos', dataIndex: 'lineas', align: 'right' as const, width: 90, render: (v: number, r: any) => (r.noDespachadas ? `${v} (+${r.noDespachadas} no)` : v) },
+          { title: 'Unidades', dataIndex: 'unidades', align: 'right' as const, width: 90 },
+          { title: 'Valor venta', dataIndex: 'valor', align: 'right' as const, width: 120, render: (v: number, r: any) => (r.tipoMaquina === 'CAFE' ? '—' : pesos(v)) },
+          { title: 'Registró', dataIndex: 'usuario', width: 140 },
+          { title: 'Estado', dataIndex: 'estado', width: 110, render: (v: string) => (v === 'ANULADO' ? <Tag color="red">Anulado</Tag> : v === 'PARCIAL' ? <Tag color="orange">Anulado en parte</Tag> : <Tag color="green">Vigente</Tag>) },
           {
-            title: 'Estado', render: (_: any, r: any) => r.anulaA ? <Tag color="orange">Anulación del #{r.anulaA}</Tag>
-              : r.anulado ? <Tag color="red">Anulado</Tag> : <Tag color="green">Vigente</Tag>,
-          },
-          {
-            title: 'Acciones', width: 230, render: (_: any, r: any) => (
+            title: 'Acciones', width: 240, render: (_: any, r: any) => (
               <Space>
-                {r.idVisita && (
-                  <Button size="small" icon={<FileTextOutlined />} onClick={async () => {
-                    try { await descargarTirilla(r.idVisita) } catch (e: any) { message.error(errorDe(e)) }
-                  }}>Tirilla</Button>
+                <Button size="small" icon={<FileTextOutlined />} loading={bajando === r.lote} onClick={() => tirilla(r.lote)}>Tirilla</Button>
+                {perm.eliminar && r.estado !== 'ANULADO' && r.lineas > 0 && (
+                  <Button size="small" danger icon={<StopOutlined />} onClick={() => { setMotivo(''); setObjetivo(r) }}>Anular despacho</Button>
                 )}
-                {perm.eliminar && r.cantidad > 0 && !r.anulado && !r.anulaA
-                  ? <Button size="small" danger icon={<StopOutlined />} onClick={() => { setMotivo(''); setObjetivo(r) }}>Anular</Button> : null}
               </Space>
             ),
           },
         ]}
       />
-      <Modal open={!!objetivo} title="Anular despacho" okText="Anular" okButtonProps={{ danger: true, loading: enviando }} cancelText="Cancelar"
+      <Modal open={!!objetivo} title={`Anular el despacho #${objetivo?.lote ?? ''}`} okText="Anular despacho" okButtonProps={{ danger: true, loading: enviando }} cancelText="Cancelar"
         onCancel={() => setObjetivo(null)} onOk={anular}>
-        <Text>{objetivo ? `Se devolverán ${objetivo.cantidad} unidades de «${objetivo.producto}» a bodega y el pedido de ${objetivo.serial} quedará pendiente de nuevo.` : ''}</Text>
-        <div style={{ marginTop: 8 }}><Text type="secondary">Si la máquina ya tuvo otra visita, no se puede anular: registra una devolución del operador.</Text></div>
+        <Text>{objetivo ? `Se devolverán a bodega las ${objetivo.unidades} unidades del despacho de la máquina ${objetivo.serial} y sus productos quedarán pendientes de nuevo.` : ''}</Text>
+        <div style={{ marginTop: 8 }}><Text type="secondary">Si la máquina ya tuvo otra visita, no se puede anular: registra una devolución del operador. Para anular solo un producto, abre el despacho.</Text></div>
         <TextArea rows={3} style={{ marginTop: 12 }} placeholder="Motivo (obligatorio)" value={motivo} onChange={(e) => setMotivo(e.target.value)} />
       </Modal>
     </Card>

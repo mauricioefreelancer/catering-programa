@@ -11,7 +11,8 @@ const MARGEN_X_MM = 5.5
 const ALTO_LINEA_MM = 3.7
 
 export interface TirillaDatos {
-  idVisita: number
+  lote?: number
+  idVisita: number | null
   idDespacho: number | null
   fechaDespacho: string | null
   despachadoPor: string | null
@@ -69,7 +70,7 @@ export function construirTirilla(d: TirillaDatos, impreso: Date = new Date()): s
   const esSnack = d.maquina.tipo !== 'CAFE'
   L.push(regla('='), centrar('DESPACHO DE BODEGA'), regla('='))
   if (d.anulada) L.push(centrar('*** DESPACHO ANULADO ***'), regla('-'))
-  L.push(derecha('Despacho No.', String(d.idDespacho ?? '-')), derecha('Visita No.', String(d.idVisita)), derecha('Fecha', fechaBogota(d.fechaDespacho)))
+  L.push(derecha('Despacho No.', String(d.lote ?? d.idDespacho ?? '-')), derecha('Visita No.', String(d.idVisita ?? '-')), derecha('Fecha', fechaBogota(d.fechaDespacho)))
   L.push(...envolver(`Despachado por: ${sinTildes(d.despachadoPor || '-')}`, COLUMNAS_TIRILLA))
   L.push(regla('-'))
   L.push(...envolver(`MAQUINA ${sinTildes(d.maquina.serial)} (${esSnack ? 'SNACKS' : 'CAFE'})`, COLUMNAS_TIRILLA))
@@ -105,10 +106,10 @@ export function pdfTirilla(lineas: string[]): jsPDF {
   return doc
 }
 
-/** Trae los datos de la visita y descarga la tirilla en PDF lista para imprimir. */
-export async function descargarTirilla(idVisita: number): Promise<TirillaDatos> {
-  const datos = await apiService.get<TirillaDatos>(`/despachos/tirilla/${idVisita}`)
+/** Trae los datos de UN despacho y descarga su tirilla en PDF lista para imprimir. */
+export async function descargarTirilla(lote: number): Promise<TirillaDatos> {
+  const datos = await apiService.get<TirillaDatos>(`/despachos/tirilla/${lote}`)
   const doc = pdfTirilla(construirTirilla(datos))
-  doc.save(`tirilla_despacho_${String(datos.maquina.serial).replace(/[^A-Za-z0-9_-]/g, '_')}_visita${idVisita}.pdf`)
+  doc.save(`tirilla_despacho_${lote}_${String(datos.maquina.serial).replace(/[^A-Za-z0-9_-]/g, '_')}.pdf`)
   return datos
 }

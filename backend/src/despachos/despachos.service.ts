@@ -87,6 +87,15 @@ export class DespachosService {
         `;
         const result: DespachosBodega[] = [];
         const noDespachados: { idPedido: number; producto: string; motivo: string }[] = [];
+        // Un despacho (lote) por máquina/visita en esta confirmación.
+        const lotes = new Map<string, number>();
+        const loteDe = async (clave: string) => {
+          if (!lotes.has(clave)) {
+            const [{ n }] = await tx.$queryRaw<{ n: number }[]>`SELECT nextval('"DESPACHO_LOTE_SEQ"')::int AS n`;
+            lotes.set(clave, n);
+          }
+          return lotes.get(clave)!;
+        };
         // Snacks: el pedido de una máquina sale COMPLETO o no sale (sin partes ni pendientes que se acumulen).
         const cargados = await tx.pedidosOperador.findMany({
           where: { idPedido: { in: ids } },
@@ -182,6 +191,7 @@ export class DespachosService {
             data: {
               idPedido: pedido.idPedido,
               idUsuario: userId,
+              lote: await loteDe(pedido.idGrupo != null ? `v${pedido.idGrupo}` : `m${pedido.idMaquina}`),
               cantDespachada: cantidad,
               pendienteDesp: pendiente,
               precioUnitario: precio ?? null,
@@ -204,7 +214,8 @@ export class DespachosService {
           });
         }
         for (const v of visitas) await this.guardarValorVisita(tx, v.idVisita);
-        return { despachos: result, total: result.length, visitas: visitas.map(v => v.idVisita), noDespachados };
+        const resumenLotes = [...lotes.values()].map(l => ({ lote: l, idVisita: result.find(r => r.lote === l) ? cargados.find(p => p.idPedido === result.find(r => r.lote === l)!.idPedido)?.idGrupo ?? null : null, serial: cargados.find(p => p.idPedido === result.find(r => r.lote === l)!.idPedido)?.maquina.serial ?? '' }));
+        return { despachos: result, total: result.length, visitas: visitas.map(v => v.idVisita), lotes: resumenLotes, noDespachados };
       },
       // Aumenta los timeouts de la transacción interactiva:
       // - `timeout`: duración máxima de la transacción (default 5000 ms) → 60 s
@@ -218,54 +229,59 @@ export class DespachosService {
     await tx.ventasPorVisita.updateMany({ where: { idGrupo: idVisita }, data: { valorDespachado: _sum.valor ?? new Prisma.Decimal(0) } });
   }
 
-  /** Datos de la tirilla de despacho de una visita (máquina): lo que salió de bodega y lo que no. */
-  async tirilla(idVisita: number) {
-    const visita = await this.prisma.visitas.findUnique({
-      where: { idVisita },
+  /** Datos de la tirilla de UN despacho (lote): lo que salió de bodega en esa confirmación y lo que no. */
+  async tirilla(lote: number) {
+    const filas = await this.prisma.despachosBodega.findMany({
+      where: { lote },
+      orderBy: { idDespacho: 'asc' },
       include: {
-        maquina: { select: { serial: true, tipo: true, ubicacionEsp: true } },
-        cliente: { select: { razonSocial: true } },
-        operador: { select: { nombreCompleto: true } },
-        pedidos: {
+        usuario: { select: { nombreCompleto: true } },
+        pedido: {
           include: {
             producto: { select: { nombreProducto: true, tipoProducto: true } },
             mapaMp: { select: { espiralCodigo: true } },
-            despachosBodega: { orderBy: { idDespacho: 'asc' }, include: { usuario: { select: { nombreCompleto: true } } } },
+            maquina: { select: { serial: true, tipo: true, ubicacionEsp: true, cliente: { select: { razonSocial: true } } } },
+            operador: { select: { nombreCompleto: true } },
           },
-          orderBy: { idPedido: 'asc' },
         },
       },
     });
-    if (!visita) throw new NotFoundException('Visita no encontrada');
-    const esSnack = visita.maquina.tipo !== 'CAFE';
+    if (!filas.length) throw new NotFoundException('Despacho no encontrado');
+    const primera = filas[0].pedido;
+    const esSnack = primera.maquina.tipo !== 'CAFE';
+    const anulados = new Set(filas.filter(f => f.idDespachoAnulado != null).map(f => f.idDespachoAnulado as number));
+    const porPedido = new Map<number, typeof filas>();
+    for (const f of filas) porPedido.set(f.idPedido, [...(porPedido.get(f.idPedido) ?? []), f]);
     const lineas: { espiral: string; producto: string; cantidad: number; precio: number | null; valor: number; sinPrecio: boolean }[] = [];
     const noDespachados: { espiral: string; producto: string; pedida: number; motivo: string }[] = [];
-    let primerDespacho: { idDespacho: number; fechaHora: Date; usuario: string } | null = null;
-    for (const p of visita.pedidos) {
-      const filas = p.despachosBodega;
-      const neto = filas.reduce((t, d) => t + d.cantDespachada, 0);
-      const valor = filas.reduce((t, d) => t + Number(d.valor), 0);
+    for (const [, grupo] of porPedido) {
+      const p = grupo[0].pedido;
+      const neto = grupo.reduce((t, d) => t + d.cantDespachada, 0);
+      const valor = grupo.reduce((t, d) => t + Number(d.valor), 0);
       const espiral = p.mapaMp?.espiralCodigo ?? '';
-      const original = filas.find(d => d.cantDespachada > 0 && d.idDespachoAnulado == null);
-      if (original && !primerDespacho) primerDespacho = { idDespacho: original.idDespacho, fechaHora: original.fechaHora, usuario: original.usuario?.nombreCompleto ?? '' };
-      if (neto > 0) {
-        const precio = filas.find(d => d.precioUnitario != null)?.precioUnitario;
-        lineas.push({ espiral, producto: p.producto.nombreProducto, cantidad: neto, precio: precio == null ? null : Number(precio), valor,
-          sinPrecio: esSnack && p.producto.tipoProducto === 'ESTANDAR' && precio == null });
-      } else if (p.estado === 'NO_REPONER' || p.estado === 'PENDIENTE' || p.estado === 'PARCIAL') {
-        const motivo = filas.find(d => d.observaciones)?.observaciones ?? (p.estado === 'NO_REPONER' ? 'No se despacha' : 'Pendiente de despachar');
-        noDespachados.push({ espiral, producto: p.producto.nombreProducto, pedida: p.cantSugerida, motivo });
+      const original = grupo.find(d => d.cantDespachada > 0 && d.idDespachoAnulado == null);
+      if (original && anulados.has(original.idDespacho)) continue; // esa línea se anuló: ya no es parte de lo despachado
+      if (original) {
+        const precio = original.precioUnitario;
+        lineas.push({ espiral, producto: p.producto.nombreProducto, cantidad: original.cantDespachada, precio: precio == null ? null : Number(precio),
+          valor: Number(original.valor), sinPrecio: esSnack && p.producto.tipoProducto === 'ESTANDAR' && precio == null });
+        void neto; void valor;
+      } else if (grupo.every(d => d.cantDespachada === 0)) {
+        noDespachados.push({ espiral, producto: p.producto.nombreProducto, pedida: p.cantSugerida, motivo: grupo.find(d => d.observaciones)?.observaciones ?? 'No se despacha' });
       }
     }
     const orden = (a: { espiral: string }, b: { espiral: string }) => a.espiral.localeCompare(b.espiral, 'es', { numeric: true });
     lineas.sort(orden); noDespachados.sort(orden);
+    const anuladas = filas.filter(f => f.idDespachoAnulado != null).length;
+    const originales = filas.filter(f => f.cantDespachada > 0 && f.idDespachoAnulado == null).length;
+    const anulado = originales > 0 && anuladas >= originales;
     const totalUnidades = lineas.reduce((t, l) => t + l.cantidad, 0);
     return {
-      idVisita, idDespacho: primerDespacho?.idDespacho ?? null,
-      fechaDespacho: primerDespacho?.fechaHora ?? null, despachadoPor: primerDespacho?.usuario ?? null,
-      estadoVisita: visita.estado, anulada: visita.estado === 'ANULADA',
-      maquina: { serial: visita.maquina.serial, tipo: visita.maquina.tipo, ubicacion: visita.maquina.ubicacionEsp ?? '' },
-      cliente: visita.cliente?.razonSocial ?? '', operador: visita.operador?.nombreCompleto ?? '',
+      lote, idVisita: primera.idGrupo, idDespacho: lote,
+      fechaDespacho: filas[0].fechaHora, despachadoPor: filas[0].usuario?.nombreCompleto ?? null,
+      anulada: anulado,
+      maquina: { serial: primera.maquina.serial, tipo: primera.maquina.tipo, ubicacion: primera.maquina.ubicacionEsp ?? '' },
+      cliente: primera.maquina.cliente?.razonSocial ?? '', operador: primera.operador?.nombreCompleto ?? '',
       lineas, noDespachados, totalUnidades,
       // Solo snacks: valor a precio de venta del cliente (sin IVA). Café no lleva este dato.
       valorVenta: esSnack ? lineas.reduce((t, l) => t + l.valor, 0) : null,
@@ -273,38 +289,59 @@ export class DespachosService {
     };
   }
 
-  /** Últimos despachos (incluye las anulaciones, que son filas con cantidad negativa). */
-  async historial(q: { skip?: string; take?: string; fechaDesde?: string; fechaHasta?: string; idProducto?: string }) {
+  /** Despachos (uno por máquina y confirmación), del más reciente al más antiguo, con su resumen. */
+  async historial(q: { skip?: string; take?: string; fechaDesde?: string; fechaHasta?: string; buscar?: string }) {
     const { skip, take } = paginar(q);
     const { desde, hasta } = rangoColombia(q.fechaDesde, q.fechaHasta);
-    const idProducto = q.idProducto ? parseInt(q.idProducto, 10) : null;
-    const filtro = idProducto ? Prisma.sql`AND p."ID_Producto" = ${idProducto}` : Prisma.empty;
-    const filtroDesde = desde ? Prisma.sql`AND d."Fecha_Hora" >= ${desde}` : Prisma.empty;
-    const filtroHasta = hasta ? Prisma.sql`AND d."Fecha_Hora" < ${hasta}` : Prisma.empty;
-    const data = await this.prisma.$queryRaw<any[]>`
-      SELECT d."ID_Despacho" AS "idDespacho", d."Fecha_Hora" AS "fechaHora", d."Cant_Despachada" AS cantidad,
-             d."Pendiente_Desp" AS pendiente, d."Observaciones" AS observaciones, d."Stock_Antes" AS "stockAntes",
-             d."Stock_Despues" AS "stockDespues", d."ID_Despacho_Anulado" AS "anulaA",
-             p."ID_Pedido" AS "idPedido", p."ID_Grupo" AS "idVisita", p."Estado" AS "estadoPedido", p."ID_Producto" AS "idProducto",
-             m."Tipo" AS "tipoMaquina", d."Valor" AS valor,
-             pr."Nombre_Producto" AS producto, m."Serial" AS serial, o."Nombre_Completo" AS operador,
-             u."Nombre_Completo" AS usuario,
-             EXISTS (SELECT 1 FROM "DESPACHOS_BODEGA" a WHERE a."ID_Despacho_Anulado" = d."ID_Despacho") AS anulado
+    const fDesde = desde ? Prisma.sql`AND d."Fecha_Hora" >= ${desde}` : Prisma.empty;
+    const fHasta = hasta ? Prisma.sql`AND d."Fecha_Hora" < ${hasta}` : Prisma.empty;
+    const texto = q.buscar?.trim() ? `%${q.buscar.trim()}%` : null;
+    const fBuscar = texto ? Prisma.sql`AND (m."Serial" ILIKE ${texto} OR c."Razon_Social" ILIKE ${texto} OR o."Nombre_Completo" ILIKE ${texto})` : Prisma.empty;
+    const base = Prisma.sql`
       FROM "DESPACHOS_BODEGA" d
       JOIN "PEDIDOS_OPERADOR" p ON p."ID_Pedido" = d."ID_Pedido"
-      JOIN "PRODUCTOS" pr ON pr."ID_Producto" = p."ID_Producto"
       JOIN "MAQUINAS_Y_TIENDAS" m ON m."ID_Maquina" = p."ID_Maquina"
+      LEFT JOIN "CLIENTES" c ON c."ID_Cliente" = m."ID_Cliente"
       JOIN "OPERADORES" o ON o."ID_Operador" = p."ID_Operador"
       LEFT JOIN "USUARIOS_SISTEMA" u ON u."ID_Usuario" = d."ID_Usuario"
-      WHERE (d."Cant_Despachada" <> 0 OR d."ID_Despacho_Anulado" IS NOT NULL)
-        ${filtro} ${filtroDesde} ${filtroHasta}
-      ORDER BY d."Fecha_Hora" DESC, d."ID_Despacho" DESC
+      WHERE d."Lote" IS NOT NULL ${fDesde} ${fHasta} ${fBuscar}`;
+    const data = await this.prisma.$queryRaw<any[]>`
+      SELECT d."Lote" AS lote, min(d."Fecha_Hora") AS "fechaHora", max(p."ID_Grupo") AS "idVisita",
+             max(m."Serial") AS serial, max(m."Tipo") AS "tipoMaquina", max(c."Razon_Social") AS cliente,
+             max(o."Nombre_Completo") AS operador, (array_agg(u."Nombre_Completo" ORDER BY d."ID_Despacho"))[1] AS usuario,
+             count(*) FILTER (WHERE d."Cant_Despachada" > 0 AND d."ID_Despacho_Anulado" IS NULL
+               AND NOT EXISTS (SELECT 1 FROM "DESPACHOS_BODEGA" x WHERE x."ID_Despacho_Anulado" = d."ID_Despacho"))::int AS lineas,
+             count(*) FILTER (WHERE d."Cant_Despachada" > 0 AND d."ID_Despacho_Anulado" IS NULL)::int AS originales,
+             count(*) FILTER (WHERE d."Cant_Despachada" = 0 AND d."ID_Despacho_Anulado" IS NULL)::int AS "noDespachadas",
+             count(*) FILTER (WHERE d."ID_Despacho_Anulado" IS NOT NULL)::int AS anuladas,
+             COALESCE(sum(d."Cant_Despachada"), 0)::int AS unidades, COALESCE(sum(d."Valor"), 0)::float AS valor
+      ${base}
+      GROUP BY d."Lote"
+      ORDER BY min(d."Fecha_Hora") DESC, d."Lote" DESC
       LIMIT ${take} OFFSET ${skip}`;
-    const [{ total }] = await this.prisma.$queryRaw<{ total: number }[]>`
-      SELECT count(*)::int AS total
-      FROM "DESPACHOS_BODEGA" d JOIN "PEDIDOS_OPERADOR" p ON p."ID_Pedido" = d."ID_Pedido"
-      WHERE (d."Cant_Despachada" <> 0 OR d."ID_Despacho_Anulado" IS NOT NULL) ${filtro} ${filtroDesde} ${filtroHasta}`;
-    return { data, total, skip, take };
+    const [{ total }] = await this.prisma.$queryRaw<{ total: number }[]>`SELECT count(DISTINCT d."Lote")::int AS total ${base}`;
+    return {
+      data: data.map(d => ({ ...d, estado: d.originales > 0 && d.lineas === 0 ? 'ANULADO' : d.lineas < d.originales ? 'PARCIAL' : 'VIGENTE' })),
+      total, skip, take,
+    };
+  }
+
+  /** Productos de un despacho: lo despachado (con su precio y valor) y lo que no se despachó. */
+  async detalleLote(lote: number) {
+    const filas = await this.prisma.despachosBodega.findMany({
+      where: { lote, idDespachoAnulado: null },
+      orderBy: { idDespacho: 'asc' },
+      include: {
+        pedido: { include: { producto: { select: { nombreProducto: true } }, mapaMp: { select: { espiralCodigo: true } } } },
+        anulacion: { select: { idDespacho: true, observaciones: true } },
+      },
+    });
+    if (!filas.length) throw new NotFoundException('Despacho no encontrado');
+    return filas.map(f => ({
+      idDespacho: f.idDespacho, idPedido: f.idPedido, espiral: f.pedido.mapaMp?.espiralCodigo ?? '', producto: f.pedido.producto.nombreProducto,
+      cantidad: f.cantDespachada, precio: f.precioUnitario == null ? null : Number(f.precioUnitario), valor: Number(f.valor),
+      observaciones: f.observaciones, anulado: !!f.anulacion, despachado: f.cantDespachada > 0,
+    })).sort((a, b) => a.espiral.localeCompare(b.espiral, 'es', { numeric: true }));
   }
 
   /**
@@ -312,7 +349,29 @@ export class DespachosService {
    * El despacho original se conserva; se agrega una fila con la cantidad en negativo.
    */
   async anular(idDespacho: number, motivo: string, userId: number) {
+    return this.prisma.$transaction(async (tx) => this.anularLinea(tx, idDespacho, motivo, userId), { timeout: 60000, maxWait: 30000 });
+  }
+
+  /** Anula todas las líneas vigentes de un despacho (lote) en una sola operación: si una falla, no se anula ninguna. */
+  async anularLote(lote: number, motivo: string, userId: number) {
     return this.prisma.$transaction(async (tx) => {
+      const filas = await tx.despachosBodega.findMany({
+        where: { lote, cantDespachada: { gt: 0 }, idDespachoAnulado: null }, orderBy: { idDespacho: 'asc' }, select: { idDespacho: true },
+      });
+      if (!filas.length) throw new NotFoundException('Despacho no encontrado o sin productos despachados');
+      const yaAnuladas = await tx.despachosBodega.count({ where: { idDespachoAnulado: { in: filas.map(f => f.idDespacho) } } });
+      if (yaAnuladas === filas.length) throw new BadRequestException('Este despacho ya está anulado');
+      const resultados: unknown[] = [];
+      for (const f of filas) {
+        if (await tx.despachosBodega.findUnique({ where: { idDespachoAnulado: f.idDespacho } })) continue;
+        resultados.push(await this.anularLinea(tx, f.idDespacho, motivo, userId));
+      }
+      return { lote, lineasAnuladas: resultados.length };
+    }, { timeout: 120000, maxWait: 30000 });
+  }
+
+  private async anularLinea(tx: Prisma.TransactionClient, idDespacho: number, motivo: string, userId: number) {
+    {
       await contextoMovimiento(tx, { usuario: userId });
       await tx.$queryRaw`SELECT "ID_Despacho" FROM "DESPACHOS_BODEGA" WHERE "ID_Despacho" = ${idDespacho} FOR UPDATE`;
       const original = await tx.despachosBodega.findUnique({ where: { idDespacho } });
@@ -348,6 +407,7 @@ export class DespachosService {
         data: {
           idPedido: pedido.idPedido, idUsuario: userId, cantDespachada: -original.cantDespachada, pendienteDesp: pendiente,
           precioUnitario: original.precioUnitario, valor: original.valor.neg(),
+          lote: original.lote,
           observaciones: `ANULA despacho #${idDespacho}: ${motivo}`, idMapaMp: pedido.idMapaMp ?? null,
           stockAntes: actualizado.stock - original.cantDespachada, stockDespues: actualizado.stock, idDespachoAnulado: idDespacho,
         },
@@ -358,7 +418,7 @@ export class DespachosService {
       }
       for (const v of visitas) await this.guardarValorVisita(tx, v.idVisita);
       return { idDespacho: anulacion.idDespacho, anulaA: idDespacho, estadoPedido: estado, pendiente, stockActual: actualizado.stock };
-    }, { timeout: 60000, maxWait: 30000 });
+    }
   }
 
   /** Producto que un operador devuelve a bodega: vuelve al stock y queda registrado. */

@@ -22,13 +22,21 @@ export class DespachosController {
   @Permissions('despachos', 'crear')
   create(@Body() dto: CreateDespachoDto, @Req() req: any) { return this.srv.create(dto, usuarioSesion(req)); }
 
-  @Get('despachos/tirilla/:idVisita')
+  @Get('despachos/tirilla/:lote')
   @Permissions('despachos', 'ver')
-  tirilla(@Param('idVisita') idVisita: string) { return this.srv.tirilla(+idVisita); }
+  tirilla(@Param('lote') lote: string) { return this.srv.tirilla(+lote); }
+
+  @Get('despachos/lote/:lote')
+  @Permissions('despachos', 'ver')
+  detalle(@Param('lote') lote: string) { return this.srv.detalleLote(+lote); }
+
+  @Post('despachos/lote/:lote/anular')
+  @Permissions('despachos', 'eliminar')
+  anularLote(@Param('lote') lote: string, @Body() dto: AnularDespachoDto, @Req() req: any) { return this.srv.anularLote(+lote, dto.motivo, usuarioSesion(req)); }
 
   @Get('despachos/historial')
   @Permissions('despachos', 'ver')
-  historial(@Query() q: { skip?: string; take?: string; fechaDesde?: string; fechaHasta?: string; idProducto?: string }) { return this.srv.historial(q); }
+  historial(@Query() q: { skip?: string; take?: string; fechaDesde?: string; fechaHasta?: string; buscar?: string }) { return this.srv.historial(q); }
 
   @Post('despachos/:id/anular')
   @Permissions('despachos', 'eliminar')
