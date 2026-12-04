@@ -107,6 +107,10 @@ function PorcentajeCliente({ value = 0, onChange }: { value?: number | null; onC
 }
 
 // Solo hay dos tipos de máquina: snacks y café.
+// Búsqueda al escribir en las listas de cliente y operador: sin mayúsculas ni tildes, en cualquier parte del nombre.
+const sinTildes = (t: unknown) => String(t ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+const filtrarPorNombre = (texto: string, opcion?: { label?: unknown }) => sinTildes(opcion?.label).includes(sinTildes(texto).trim())
+
 const normalizarTipo = (t: any): 'SNACK' | 'CAFE' => {
   const s = String(t || '').toUpperCase()
   return s === 'CAFE' || s === 'CAFÉ' ? 'CAFE' : 'SNACK'
@@ -1018,14 +1022,12 @@ const Maquinas = () => {
                 <>
                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
                     <Form.Item name="clienteId" label="Cliente" extra={editing ? 'Puede dejarse vacío para desasignar la máquina (no operando).' : 'Opcional al crear.'}>
-                      <Select placeholder="Seleccione cliente" allowClear>
-                        {clientes.map((c) => <Option key={c.idCliente ?? c.id} value={c.idCliente ?? c.id}>{c.razonSocial ?? c.nombre}</Option>)}
-                      </Select>
+                      <Select placeholder="Seleccione o escriba el cliente" allowClear showSearch filterOption={filtrarPorNombre}
+                        options={clientes.map((c) => ({ value: c.idCliente ?? c.id, label: String(c.razonSocial ?? c.nombre ?? '').trim() }))} />
                     </Form.Item>
                     <Form.Item name="operadorId" label="Operador a Cargo" extra={editing ? 'Puede dejarse vacío para desasignar la máquina.' : 'Opcional al crear.'}>
-                      <Select placeholder="Seleccione operador" allowClear>
-                        {operadores.map((o) => <Option key={o.idOperador ?? o.id} value={o.idOperador ?? o.id}>{o.nombreCompleto ?? o.usuario?.nombre ?? o.nombre}</Option>)}
-                      </Select>
+                      <Select placeholder="Seleccione o escriba el operador" allowClear showSearch filterOption={filtrarPorNombre}
+                        options={operadores.map((o) => ({ value: o.idOperador ?? o.id, label: String(o.nombreCompleto ?? o.usuario?.nombre ?? o.nombre ?? '').trim() }))} />
                     </Form.Item>
                   </div>
                 </>
