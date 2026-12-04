@@ -9,7 +9,7 @@ import { Permissions } from '../auth/permissions.guard';
 export class ProvidersController {
   constructor(private readonly srv: ProvidersService) {}
 
-  @Get() @Permissions('proveedores', 'ver') findAll(@Query() q: QueryProveedorDto) { return this.srv.findAll(q); }
+  @Get() @Permissions('proveedores', 'ver', ['inventario', 'ver']) findAll(@Query() q: QueryProveedorDto) { return this.srv.findAll(q); }
   @Get(':id') @Permissions('proveedores', 'ver') findOne(@Param('id') id: string) { return this.srv.findOne(+id); }
   @Post() @Permissions('proveedores', 'crear') create(@Body() dto: CreateProveedorDto) { return this.srv.create(dto); }
   @Patch(':id') @Permissions('proveedores', 'editar') update(@Param('id') id: string, @Body() dto: UpdateProveedorDto) { return this.srv.update(+id, dto); }
