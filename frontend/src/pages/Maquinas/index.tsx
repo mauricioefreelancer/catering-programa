@@ -253,10 +253,10 @@ const Maquinas = () => {
     setFetching(true)
     try {
       const [maquinasRes, clientesRes, operadoresRes, productosRes] = await Promise.all([
-        apiService.get('/maquinas?take=2000'),
-        apiService.get('/clientes?take=2000'),
-        apiService.get('/operadores?take=2000'),
-        apiService.get('/productos?limit=2000&take=2000'),
+        apiService.getAll('/maquinas'),
+        apiService.getAll('/clientes'),
+        apiService.getAll('/operadores'),
+        apiService.getAll('/productos'),
       ])
 
       const maquinasList = Array.isArray(maquinasRes) ? maquinasRes : (maquinasRes?.data || [])

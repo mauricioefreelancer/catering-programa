@@ -22,15 +22,20 @@ export function HistorialDespachos() {
   const perm = usePermissions('despachos')
   const [rango, setRango] = useState(rangoPorDefecto())
   const [data, setData] = useState<any[]>([])
+  const [total, setTotal] = useState(0)
+  const [pagina, setPagina] = useState(1)
   const [cargando, setCargando] = useState(false)
+  const PAGINA = 25
   const [objetivo, setObjetivo] = useState<any | null>(null)
   const [motivo, setMotivo] = useState('')
   const [enviando, setEnviando] = useState(false)
   const cargar = useCallback(async () => {
     setCargando(true)
-    try { setData(lista(await apiService.get('/despachos/historial', { take: 1000, fechaDesde: rango[0].format('YYYY-MM-DD'), fechaHasta: rango[1].format('YYYY-MM-DD') }))) }
-    catch (e: any) { message.error(errorDe(e)) } finally { setCargando(false) }
-  }, [rango])
+    try {
+      const r: any = await apiService.get('/despachos/historial', { take: PAGINA, skip: (pagina - 1) * PAGINA, fechaDesde: rango[0].format('YYYY-MM-DD'), fechaHasta: rango[1].format('YYYY-MM-DD') })
+      setData(lista(r)); setTotal(Number(r?.total ?? 0))
+    } catch (e: any) { message.error(errorDe(e)) } finally { setCargando(false) }
+  }, [rango, pagina])
   useEffect(() => { cargar() }, [cargar])
   const anular = async () => {
     if (motivo.trim().length < 3) { message.warning('Escribe el motivo de la anulación'); return }
@@ -44,11 +49,12 @@ export function HistorialDespachos() {
   return (
     <Card>
       <Space style={{ marginBottom: 12 }} wrap>
-        <RangePicker value={rango} onChange={(v) => v && v[0] && v[1] && setRango([v[0], v[1]])} format="DD/MM/YYYY" allowClear={false} />
+        <RangePicker value={rango} onChange={(v) => { if (v && v[0] && v[1]) { setRango([v[0], v[1]]); setPagina(1) } }} format="DD/MM/YYYY" allowClear={false} />
         <Button icon={<ReloadOutlined />} onClick={cargar} loading={cargando}>Recargar</Button>
       </Space>
       <Table
-        rowKey="idDespacho" size="small" loading={cargando} dataSource={data} pagination={{ pageSize: 25, showTotal: (t) => `Total ${t} movimientos` }} scroll={{ x: 1000 }}
+        rowKey="idDespacho" size="small" loading={cargando} dataSource={data} scroll={{ x: 1000 }}
+        pagination={{ current: pagina, pageSize: PAGINA, total, showSizeChanger: false, onChange: setPagina, showTotal: (t) => `Total ${t} movimientos` }}
         columns={[
           { title: '#', dataIndex: 'idDespacho', width: 70 },
           { title: 'Fecha', dataIndex: 'fechaHora', render: fechaHora, width: 150 },
@@ -86,17 +92,22 @@ export function Devoluciones() {
   const [productos, setProductos] = useState<any[]>([])
   const [rango, setRango] = useState(rangoPorDefecto())
   const [data, setData] = useState<any[]>([])
+  const [total, setTotal] = useState(0)
+  const [pagina, setPagina] = useState(1)
   const [cargando, setCargando] = useState(false)
+  const PAGINA = 20
   const [enviando, setEnviando] = useState(false)
   useEffect(() => {
-    apiService.get('/operadores', { take: 500 }).then((r) => setOperadores(lista(r))).catch(() => undefined)
-    apiService.get('/productos', { take: 5000 }).then((r) => setProductos(lista(r).filter((p: any) => p.tipoProducto !== 'DOSIFICADO'))).catch(() => undefined)
+    apiService.getAll('/operadores').then((r) => setOperadores(lista(r))).catch(() => undefined)
+    apiService.getAll('/productos').then((r) => setProductos(lista(r).filter((p: any) => p.tipoProducto !== 'DOSIFICADO'))).catch(() => undefined)
   }, [])
   const cargar = useCallback(async () => {
     setCargando(true)
-    try { setData(lista(await apiService.get('/devoluciones', { take: 500, fechaDesde: rango[0].format('YYYY-MM-DD'), fechaHasta: rango[1].format('YYYY-MM-DD') }))) }
-    catch (e: any) { message.error(errorDe(e)) } finally { setCargando(false) }
-  }, [rango])
+    try {
+      const r: any = await apiService.get('/devoluciones', { take: PAGINA, skip: (pagina - 1) * PAGINA, fechaDesde: rango[0].format('YYYY-MM-DD'), fechaHasta: rango[1].format('YYYY-MM-DD') })
+      setData(lista(r)); setTotal(Number(r?.total ?? 0))
+    } catch (e: any) { message.error(errorDe(e)) } finally { setCargando(false) }
+  }, [rango, pagina])
   useEffect(() => { cargar() }, [cargar])
   const enviar = (v: any) => {
     const op = operadores.find((o) => o.idOperador === v.idOperador); const pr = productos.find((p) => p.idProducto === v.idProducto)
@@ -110,7 +121,7 @@ export function Devoluciones() {
           const r: any = await apiService.post('/devoluciones', { idOperador: v.idOperador, idProducto: v.idProducto, cantidad: Number(v.cantidad), motivo: v.motivo.trim() })
           message.success(`Devolución registrada. Stock actual: ${r.stockActual}`)
           form.resetFields()
-          apiService.get('/productos', { take: 5000 }).then((x) => setProductos(lista(x).filter((p: any) => p.tipoProducto !== 'DOSIFICADO'))).catch(() => undefined)
+          apiService.getAll('/productos').then((x) => setProductos(lista(x).filter((p: any) => p.tipoProducto !== 'DOSIFICADO'))).catch(() => undefined)
           await cargar()
         } catch (e: any) { message.error(errorDe(e)) } finally { setEnviando(false) }
       },
@@ -141,11 +152,12 @@ export function Devoluciones() {
       ) : <Alert style={{ marginBottom: 16 }} type="info" showIcon message="No tienes permiso para registrar devoluciones." />}
       <Card title="Devoluciones registradas">
         <Space style={{ marginBottom: 12 }} wrap>
-          <RangePicker value={rango} onChange={(v) => v && v[0] && v[1] && setRango([v[0], v[1]])} format="DD/MM/YYYY" allowClear={false} />
+          <RangePicker value={rango} onChange={(v) => { if (v && v[0] && v[1]) { setRango([v[0], v[1]]); setPagina(1) } }} format="DD/MM/YYYY" allowClear={false} />
           <Button icon={<ReloadOutlined />} onClick={cargar} loading={cargando}>Recargar</Button>
         </Space>
         <Table
-          rowKey="idDevolucion" size="small" loading={cargando} dataSource={data} pagination={{ pageSize: 20, showTotal: (t) => `Total ${t} devoluciones` }}
+          rowKey="idDevolucion" size="small" loading={cargando} dataSource={data}
+          pagination={{ current: pagina, pageSize: PAGINA, total, showSizeChanger: false, onChange: setPagina, showTotal: (t) => `Total ${t} devoluciones` }}
           columns={[
             { title: 'Fecha', dataIndex: 'fechaHora', render: fechaHora, width: 150 },
             { title: 'Operador', render: (_: any, r: any) => r.operador?.nombreCompleto },

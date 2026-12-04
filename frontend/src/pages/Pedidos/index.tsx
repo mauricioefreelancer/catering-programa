@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo } from 'react'
+import dayjs from 'dayjs'
 import {
   Card,
   Button,
@@ -16,6 +17,7 @@ import {
   Spin,
   Badge,
   Tooltip,
+  Modal,
 } from 'antd'
 import {
   ReloadOutlined,
@@ -28,15 +30,17 @@ import {
   CloseCircleOutlined,
   MinusCircleOutlined,
   EyeOutlined,
+  StopOutlined,
 } from '@ant-design/icons'
 import { Drawer, Descriptions, Divider } from 'antd'
 import { useAuth } from '../../hooks/useAuth'
+import { usePermissions } from '../../hooks/usePermissions'
 import { apiService } from '../../api/services/api'
 
 const { Title } = Typography
 const { Option } = Select
 
-const ESTADOS = ['PENDIENTE', 'PARCIAL', 'APROBADO', 'RECHAZADO', 'REEMPLAZADO', 'NO_REPONER'] as const
+const ESTADOS = ['PENDIENTE', 'PARCIAL', 'APROBADO', 'RECHAZADO', 'REEMPLAZADO', 'NO_REPONER', 'ANULADO'] as const
 type EstadoPedido = typeof ESTADOS[number]
 
 const estadoColor: Record<EstadoPedido, string> = {
@@ -46,6 +50,7 @@ const estadoColor: Record<EstadoPedido, string> = {
   RECHAZADO: 'red',
   REEMPLAZADO: 'default',
   NO_REPONER: 'volcano',
+  ANULADO: 'magenta',
 }
 
 const estadoIcon: Record<EstadoPedido, any> = {
@@ -55,6 +60,7 @@ const estadoIcon: Record<EstadoPedido, any> = {
   RECHAZADO: CloseCircleOutlined,
   REEMPLAZADO: MinusCircleOutlined,
   NO_REPONER: CloseCircleOutlined,
+  ANULADO: CloseCircleOutlined,
 }
 
 const normalizar = (raw: any) => ({
@@ -99,13 +105,19 @@ const normalizar = (raw: any) => ({
 
 const PedidosOperador = () => {
   const { usuario } = useAuth()
+  const perm = usePermissions('pedidosOperador')
   const [cargando, setCargando] = useState(true)
+  const [anulando, setAnulando] = useState<number | null>(null)
+  const [motivoAnulacion, setMotivoAnulacion] = useState('')
+  const [enviandoAnulacion, setEnviandoAnulacion] = useState(false)
   const [data, setData] = useState<any[]>([])
   const [filtroBuscar, setFiltroBuscar] = useState('')
   const [filtroEstado, setFiltroEstado] = useState<EstadoPedido | undefined>()
   const [filtroOperador, setFiltroOperador] = useState<number | undefined>()
   const [filtroMaquina, setFiltroMaquina] = useState<number | undefined>()
-  const [filtroFecha, setFiltroFecha] = useState<any>(null)
+  // Por defecto el último mes; si se borra el rango se cargan TODOS los pedidos (por páginas, sin cortes).
+  const [filtroFecha, setFiltroFecha] = useState<any>(() => [dayjs().subtract(30, 'day'), dayjs()])
+  const [totalServidor, setTotalServidor] = useState(0)
   const [detalle, setDetalle] = useState<any[] | null>(null)
 
   const cargar = async (silent = false) => {
@@ -115,8 +127,13 @@ const PedidosOperador = () => {
       if (filtroOperador != null) params.idOperador = filtroOperador
       if (filtroMaquina != null) params.idMaquina = filtroMaquina
       if (filtroEstado) params.estado = filtroEstado
-      const res = await apiService.get<any[]>('/pedidos-operador', params)
-      setData(Array.isArray(res) ? res.map(normalizar).filter((p) => p.idPedido > 0) : [])
+      if (filtroFecha && Array.isArray(filtroFecha) && filtroFecha.length === 2 && filtroFecha[0] && filtroFecha[1]) {
+        params.fechaDesde = filtroFecha[0].format('YYYY-MM-DD')
+        params.fechaHasta = filtroFecha[1].format('YYYY-MM-DD')
+      }
+      const res = await apiService.getAll('/pedidos-operador', params)
+      setData((res.data ?? []).map(normalizar).filter((p: any) => p.idPedido > 0))
+      setTotalServidor(res.total ?? 0)
     } catch (e: any) {
       console.error('[PedidosOperador] error:', e)
       message.error(
@@ -130,7 +147,24 @@ const PedidosOperador = () => {
   useEffect(() => {
     cargar()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  }, [filtroFecha])
+
+  const anularVisita = async () => {
+    if (motivoAnulacion.trim().length < 3) { message.warning('Escribe el motivo de la anulación'); return }
+    setEnviandoAnulacion(true)
+    try {
+      const r: any = await apiService.post(`/pedidos-operador/visitas/${anulando}/anular`, { motivo: motivoAnulacion.trim() })
+      message.success(`Visita anulada: ${r.pedidosAnulados} pedido(s) anulados y ${r.pedidosRestaurados} de la visita anterior vuelven a estar pendientes`)
+      setAnulando(null)
+      setMotivoAnulacion('')
+      await cargar(true)
+    } catch (e: any) {
+      const m = e?.response?.data?.message || e?.message || 'No se pudo anular la visita'
+      message.error(Array.isArray(m) ? m.join(', ') : String(m))
+    } finally {
+      setEnviandoAnulacion(false)
+    }
+  }
 
   const dataFiltrada = useMemo(() => {
     let arr = data
@@ -227,6 +261,7 @@ const PedidosOperador = () => {
     if (!set.has('PENDIENTE') && !set.has('PARCIAL')) {
       if (set.has('APROBADO')) return 'APROBADO'
       if (set.has('NO_REPONER')) return 'NO_REPONER'
+      if (set.has('ANULADO') && set.size === 1) return 'ANULADO'
       return 'REEMPLAZADO'
     }
     return 'PARCIAL'
@@ -387,9 +422,16 @@ const PedidosOperador = () => {
       width: 120,
       fixed: 'right' as const,
       render: (_: any, g: any) => (
-        <Button type="primary" ghost icon={<EyeOutlined />} onClick={() => setDetalle(g.items)}>
+        <Space>
+          <Button type="primary" ghost icon={<EyeOutlined />} onClick={() => setDetalle(g.items)}>
           Ver más
         </Button>
+          {perm.eliminar && !g.fallback && g.items[0]?.estadoVisita !== 'ANULADA' && (
+            <Button danger icon={<StopOutlined />} onClick={() => { setMotivoAnulacion(''); setAnulando(g.idGrupo) }}>
+              Anular visita
+            </Button>
+          )}
+        </Space>
       ),
     },
   ]
@@ -543,6 +585,7 @@ const PedidosOperador = () => {
             <Option value="APROBADO">🟢 Aprobado</Option>
             <Option value="RECHAZADO">🔴 Rechazado</Option>
             <Option value="REEMPLAZADO">Reemplazado</Option>
+            <Option value="ANULADO">Anulado</Option>
             <Option value="NO_REPONER">No reponer</Option>
           </Select>
           <Select
@@ -584,6 +627,13 @@ const PedidosOperador = () => {
             Aplicar Filtros / Recargar
           </Button>
         </Space>
+      </div>
+
+      <div style={{ marginBottom: 8, color: '#888' }}>
+        {filtroFecha && filtroFecha[0] && filtroFecha[1]
+          ? `Período ${filtroFecha[0].format('DD/MM/YYYY')} a ${filtroFecha[1].format('DD/MM/YYYY')}`
+          : 'Todo el historial'}
+        {' · '}{totalServidor} línea(s) de pedido cargadas completas (sin cortes)
       </div>
 
       <Row gutter={[16, 16]} style={{ marginBottom: 16 }}>
@@ -674,6 +724,23 @@ const PedidosOperador = () => {
           }
         />
       )}
+
+      <Modal
+        open={anulando != null}
+        title={`Anular la visita #${anulando}`}
+        okText="Anular visita"
+        okButtonProps={{ danger: true, loading: enviandoAnulacion }}
+        cancelText="Cancelar"
+        onCancel={() => setAnulando(null)}
+        onOk={anularVisita}
+      >
+        <p>
+          Úsalo cuando la visita se digitó mal. Solo se puede anular la <b>última visita de la máquina</b>, y si no tiene
+          producto despachado, recaudo, saldos digitales ni facturación NRQ. Sus pedidos quedan anulados, los pedidos que
+          había reemplazado vuelven a estar pendientes y la máquina vuelve a las lecturas de la visita anterior.
+        </p>
+        <Input.TextArea rows={3} placeholder="Motivo (obligatorio)" value={motivoAnulacion} onChange={(e) => setMotivoAnulacion(e.target.value)} />
+      </Modal>
 
       <Drawer
         title={

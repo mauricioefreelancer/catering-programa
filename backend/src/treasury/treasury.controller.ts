@@ -28,7 +28,7 @@ export class TreasuryController {
 
   @Get('saldos-digitales')
   @Permissions('tesoreria', 'ver')
-  findAllSaldos() { return this.srv.findAllSaldos(); }
+  findAllSaldos(@Query() q: any) { return this.srv.findAllSaldos(q); }
 
   @Post('saldos-digitales')
   @Permissions('tesoreria', 'crear')

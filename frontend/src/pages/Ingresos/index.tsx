@@ -81,8 +81,8 @@ const NuevoIngreso = () => {
     setFetching(true)
     try {
       const [proveedoresRes, productosRes] = await Promise.all([
-        apiService.get('/proveedores?take=2000'),
-        apiService.get('/productos?limit=2000&take=2000'),
+        apiService.getAll('/proveedores'),
+        apiService.getAll('/productos'),
       ])
 
       const proveedoresList = Array.isArray(proveedoresRes) ? proveedoresRes : (proveedoresRes?.data || [])

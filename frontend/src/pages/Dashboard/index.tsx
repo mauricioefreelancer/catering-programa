@@ -220,7 +220,7 @@ const PanelProductosStock = () => {
   const cargar = useCallback(async () => {
     setLoading(true)
     try {
-      const res: any = await apiService.get('/productos?take=2000')
+      const res: any = await apiService.getAll('/productos')
       // Los productos terminados de café no manejan stock: no van en esta lista.
       const lista = (Array.isArray(res) ? res : (res?.data || [])).filter((p: any) => (p.tipoProducto ?? p.tipo) !== 'DOSIFICADO')
       const norm = lista.map((p: any) => ({
@@ -430,7 +430,7 @@ const PanelDispositivos = () => {
 
   const cargarMaquinas = useCallback(async () => {
     try {
-      const res: any = await apiService.get('/maquinas?take=2000')
+      const res: any = await apiService.getAll('/maquinas')
       const lista = Array.isArray(res) ? res : (res?.data || [])
       setMaquinas(lista.map((m: any) => ({ id: m.idMaquina ?? m.id, serial: m.serial ?? '—' })))
     } catch {

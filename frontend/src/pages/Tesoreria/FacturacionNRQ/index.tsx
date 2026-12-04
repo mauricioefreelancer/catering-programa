@@ -125,9 +125,9 @@ const FacturacionNRQ = () => {
     setFetching(true)
     try {
       const [clientesRes, productosRes, maquinasRes] = await Promise.all([
-        apiService.get<any>('/clientes?take=2000').catch(() => ({ data: [] })),
-        apiService.get<any>('/productos?take=2000').catch(() => ({ data: [] })),
-        apiService.get<any>('/maquinas?take=2000').catch(() => ({ data: [] })),
+        apiService.getAll('/clientes').catch(() => ({ data: [] })),
+        apiService.getAll('/productos').catch(() => ({ data: [] })),
+        apiService.getAll('/maquinas').catch(() => ({ data: [] })),
       ])
 
       const clientesList = Array.isArray(clientesRes) ? clientesRes : clientesRes?.data ?? []

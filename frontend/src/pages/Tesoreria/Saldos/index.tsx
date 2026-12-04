@@ -62,11 +62,11 @@ const Saldos = () => {
     setError('')
     try {
       const [saldosRes, maquinasRes] = await Promise.all([
-        apiService.get('/tesoreria/saldos-digitales'),
-        apiService.get('/maquinas?take=2000'),
+        apiService.getAll('/tesoreria/saldos-digitales'),
+        apiService.getAll('/maquinas'),
       ])
 
-      const saldosList: any[] = Array.isArray(saldosRes) ? saldosRes : []
+      const saldosList: any[] = Array.isArray(saldosRes) ? saldosRes : (saldosRes?.data ?? [])
 
       const maquinasList = Array.isArray(maquinasRes) ? maquinasRes : (maquinasRes?.data || [])
 

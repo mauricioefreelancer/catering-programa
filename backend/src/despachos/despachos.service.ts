@@ -185,7 +185,11 @@ export class DespachosService {
         ${filtro} ${filtroDesde} ${filtroHasta}
       ORDER BY d."Fecha_Hora" DESC, d."ID_Despacho" DESC
       LIMIT ${take} OFFSET ${skip}`;
-    return { data, skip, take };
+    const [{ total }] = await this.prisma.$queryRaw<{ total: number }[]>`
+      SELECT count(*)::int AS total
+      FROM "DESPACHOS_BODEGA" d JOIN "PEDIDOS_OPERADOR" p ON p."ID_Pedido" = d."ID_Pedido"
+      WHERE (d."Cant_Despachada" <> 0 OR d."ID_Despacho_Anulado" IS NOT NULL) ${filtro} ${filtroDesde} ${filtroHasta}`;
+    return { data, total, skip, take };
   }
 
   /**

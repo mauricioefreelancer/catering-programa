@@ -1,7 +1,7 @@
-import { Controller, Get, Post, Query, Body, UseGuards, Req } from '@nestjs/common';
+import { Controller, Get, Post, Query, Body, Param, UseGuards, Req, UnauthorizedException } from '@nestjs/common';
 import { Request } from 'express';
 import { OperadorPedidoService } from './operador-pedido.service';
-import { CreatePedidoOperadorDto } from './dto/operador-pedido.dto';
+import { AnularVisitaDto, CreatePedidoOperadorDto } from './dto/operador-pedido.dto';
 import { AuthGuard } from '@nestjs/passport';
 import { Permissions } from '../auth/permissions.guard';
 
@@ -16,12 +16,23 @@ export class OperadorPedidoController {
     @Query('idOperador') idOperador?: string,
     @Query('idMaquina') idMaquina?: string,
     @Query('estado') estado?: string,
+    @Query('fechaDesde') fechaDesde?: string,
+    @Query('fechaHasta') fechaHasta?: string,
+    @Query('skip') skip?: string,
+    @Query('take') take?: string,
   ) {
     return this.srv.findAll({
       idOperador: idOperador ? Number(idOperador) : undefined,
       idMaquina: idMaquina ? Number(idMaquina) : undefined,
-      estado,
+      estado, fechaDesde, fechaHasta, skip, take,
     });
+  }
+
+  /** Solo administradores (permiso de eliminar en pedidos): hoy Engenitix y el rol Administrador. */
+  @Post('visitas/:id/anular')
+  @Permissions('pedidosOperador', 'eliminar')
+  anularVisita(@Param('id') id: string, @Body() dto: AnularVisitaDto, @Req() req: Request) {
+    return this.srv.anularVisita(+id, dto.motivo, this.userId(req) ?? (() => { throw new UnauthorizedException(); })());
   }
 
   @Post()

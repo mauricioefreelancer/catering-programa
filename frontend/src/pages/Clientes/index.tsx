@@ -16,7 +16,7 @@ import { PlusOutlined, SearchOutlined, EditOutlined, DeleteOutlined, ReloadOutli
 import dayjs, { Dayjs } from 'dayjs'
 import ModalDrawer from '../../components/common/ModalDrawer'
 import { usePermissions } from '../../hooks/usePermissions'
-import { get, post, patch, remove } from '../../api/services/api'
+import { getAll, post, patch, remove } from '../../api/services/api'
 
 const { Title } = Typography
 
@@ -57,7 +57,7 @@ const Clientes = () => {
   const loadData = useCallback(async () => {
     setFetching(true)
     try {
-      const res = await get<any>('/clientes', { skip: 0, take: 200 })
+      const res = await getAll('/clientes')
       const rows = (res.data || []).map((c: any) => {
         const d = parseFechaSegura(c.fechaContrato ?? c.fecha_contrato ?? c.fecha)
         return {
@@ -71,7 +71,7 @@ const Clientes = () => {
           estado: c.estado === false || c.estado === 'INACTIVO' ? 'INACTIVO' : 'ACTIVO',
         }
       })
-      setData(rows)
+      setData(rows as any)
     } catch (e: any) {
       message.error(e?.response?.data?.message || 'Error al cargar clientes')
     } finally {

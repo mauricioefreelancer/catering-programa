@@ -371,6 +371,9 @@ model Visitas {
   observaciones     String?  @map("Observaciones") @db.Text
   fechaCreacion     DateTime @default(now()) @map("Fecha_Creacion")
   idUsuarioRegistro Int?     @map("ID_Usuario_Registro")
+  motivoAnulacion   String?  @map("Motivo_Anulacion") @db.Text
+  fechaAnulacion    DateTime? @map("Fecha_Anulacion")
+  idUsuarioAnula    Int?     @map("ID_Usuario_Anula")
 
   maquina  MaquinasYTiendas @relation(fields: [idMaquina], references: [idMaquina], onDelete: Restrict)
   operador Operadores      @relation(fields: [idOperador], references: [idOperador], onDelete: Restrict)

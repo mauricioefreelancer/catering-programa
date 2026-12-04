@@ -178,8 +178,9 @@ const Efectivo = () => {
     if (!selected) return
     setGuardandoParcial(true)
     try {
-      await apiService.post('/tesoreria/efectivo-nr', buildBody(null))
+      const r: any = await apiService.post('/tesoreria/efectivo-nr', buildBody(null))
       message.success(`✅ Medios digitales guardados para la visita ${selected.idGrupo}. Recaudo PENDIENTE hasta digitar el efectivo.`)
+      ;(r?.advertencias ?? []).forEach((a: string) => message.warning(a, 10))
       setSelected(null)
       void loadData()
     } catch (err: any) {
@@ -217,6 +218,7 @@ const Efectivo = () => {
       }
       const idRecaudo = res?.id ?? res?.idRecaudo ?? res?.data?.idRecaudo ?? Math.floor(Math.random() * 10000)
       message.success(`✅ Recaudo #${idRecaudo} ${accion} para la visita ${selected.idGrupo}`)
+      ;(res?.advertencias ?? []).forEach((a: string) => message.warning(a, 10))
       setSelected(null)
       if (pagina === 1) void loadData()
       else setPagina(1)

@@ -16,7 +16,7 @@ import {
 import { PlusOutlined, SearchOutlined, EditOutlined, DeleteOutlined, ReloadOutlined } from '@ant-design/icons'
 import ModalDrawer from '../../components/common/ModalDrawer'
 import { usePermissions } from '../../hooks/usePermissions'
-import { get, post, patch, remove } from '../../api/services/api'
+import { getAll, post, patch, remove } from '../../api/services/api'
 
 const { Title } = Typography
 const { Option } = Select
@@ -50,7 +50,7 @@ const Proveedores = () => {
   const loadData = useCallback(async () => {
     setFetching(true)
     try {
-      const res = await get<any>('/proveedores', { skip: 0, take: 200 })
+      const res = await getAll('/proveedores')
       const rows = (res.data || []).map((p: any) => ({
         id: Number(p.idProveedor || p.id) || 0,
         nit: p.nit || '',
@@ -66,7 +66,7 @@ const Proveedores = () => {
         titular_cuenta: p.bancoTitular || p.titular_cuenta || p.titular || '',
         estado: p.estado === false || p.estado === 'INACTIVO' ? 'INACTIVO' : 'ACTIVO',
       }))
-      setData(rows)
+      setData(rows as any)
     } catch (e: any) {
       message.error(e?.response?.data?.message || 'Error al cargar proveedores')
     } finally {

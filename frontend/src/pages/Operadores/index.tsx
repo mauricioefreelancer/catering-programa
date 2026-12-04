@@ -15,7 +15,7 @@ import {
 import { PlusOutlined, SearchOutlined, EditOutlined, DeleteOutlined, UserOutlined, ReloadOutlined } from '@ant-design/icons'
 import ModalDrawer from '../../components/common/ModalDrawer'
 import { usePermissions } from '../../hooks/usePermissions'
-import { get, post, patch, remove } from '../../api/services/api'
+import { getAll, post, patch, remove } from '../../api/services/api'
 
 const { Title } = Typography
 const { Option } = Select
@@ -55,7 +55,7 @@ const Operadores = () => {
   const loadData = useCallback(async () => {
     setLoadingTable(true)
     try {
-      const resp: any = await get('/operadores')
+      const resp: any = await getAll('/operadores')
       const raw = resp?.data || []
       const mapped: Operador[] = raw.map((o: any) => ({
         id: Number(o.idOperador),
@@ -98,7 +98,7 @@ const Operadores = () => {
 
   const obtenerRolOperadorId = async (): Promise<number | string | undefined> => {
     try {
-      const resp: any = await get('/admin/roles')
+      const resp: any = await getAll('/admin/roles')
       const roles = resp?.data || []
       const rolOp = roles.find((r: any) =>
         (r.nombreRol || r.nombre || '').toUpperCase().includes('OPERADOR')

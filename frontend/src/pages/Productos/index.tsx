@@ -22,7 +22,7 @@ import { Link } from 'react-router-dom'
 import { PlusOutlined, SearchOutlined, EditOutlined, DeleteOutlined, ReloadOutlined } from '@ant-design/icons'
 import ModalDrawer from '../../components/common/ModalDrawer'
 import { usePermissions } from '../../hooks/usePermissions'
-import { get, post, patch, remove } from '../../api/services/api'
+import { getAll, post, patch, remove } from '../../api/services/api'
 import DescargarInventario from './DescargarInventario'
 import { AYUDA_EQUIVALENCIA, CATEGORIAS_INSUMO, ETIQUETA_EQUIVALENCIA, UNIDADES_COMPRA, UNIDADES_CONSUMO, compraDeCategoria, consumoDeCompra } from '../../constants/productos'
 
@@ -137,8 +137,8 @@ const Productos = () => {
     setLoadingTable(true)
     try {
       const [respProd, respProv] = await Promise.all([
-        get('/productos?limit=500&take=500'),
-        get('/proveedores?limit=500&take=500') as any,
+        getAll('/productos'),
+        getAll('/proveedores') as any,
       ])
       const raw: any[] = (respProd as any)?.data || []
       const mapped: Producto[] = raw.map((p: any) => ({

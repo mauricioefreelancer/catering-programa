@@ -62,25 +62,31 @@ export function HistorialIngresos() {
   const perm = usePermissions('inventario')
   const [rango, setRango] = useState(rangoPorDefecto())
   const [data, setData] = useState<any[]>([])
+  const [total, setTotal] = useState(0)
+  const [pagina, setPagina] = useState(1)
   const [cargando, setCargando] = useState(false)
+  const PAGINA = 25
   const cargar = useCallback(async () => {
     setCargando(true)
     try {
-      const r = await apiService.get('/ingresos-bodega', { take: 500, fechaDesde: rango[0].format('YYYY-MM-DD'), fechaHasta: rango[1].format('YYYY-MM-DD') })
-      setData(lista(r))
+      const r: any = await apiService.get('/ingresos-bodega', {
+        take: PAGINA, skip: (pagina - 1) * PAGINA, fechaDesde: rango[0].format('YYYY-MM-DD'), fechaHasta: rango[1].format('YYYY-MM-DD'),
+      })
+      setData(lista(r)); setTotal(Number(r?.total ?? 0))
     } catch (e: any) { message.error(errorDe(e)) } finally { setCargando(false) }
-  }, [rango])
+  }, [rango, pagina])
   useEffect(() => { cargar() }, [cargar])
   const { abrir, modal } = useAnular((id) => `/ingresos-bodega/${id}/anular`, cargar, 'Anular ingreso a bodega')
-  const total = (r: any) => (r.detalleIngresos || []).reduce((s: number, d: any) => s + Number(d.cantidadRecib) * Number(d.costoUnitarioCompra), 0)
+  const totalIngreso = (r: any) => (r.detalleIngresos || []).reduce((s: number, d: any) => s + Number(d.cantidadRecib) * Number(d.costoUnitarioCompra), 0)
   return (
     <Card>
       <Space style={{ marginBottom: 12 }} wrap>
-        <RangePicker value={rango} onChange={(v) => v && v[0] && v[1] && setRango([v[0], v[1]])} format="DD/MM/YYYY" allowClear={false} />
+        <RangePicker value={rango} onChange={(v) => { if (v && v[0] && v[1]) { setRango([v[0], v[1]]); setPagina(1) } }} format="DD/MM/YYYY" allowClear={false} />
         <Button icon={<ReloadOutlined />} onClick={cargar} loading={cargando}>Recargar</Button>
       </Space>
       <Table
-        rowKey="idIngreso" size="small" loading={cargando} dataSource={data} pagination={{ pageSize: 20, showTotal: (t) => `Total ${t} ingresos` }}
+        rowKey="idIngreso" size="small" loading={cargando} dataSource={data}
+        pagination={{ current: pagina, pageSize: PAGINA, total, showSizeChanger: false, onChange: setPagina, showTotal: (t) => `Total ${t} ingresos` }}
         expandable={{
           expandedRowRender: (r: any) => (
             <Table rowKey="idDetIngreso" size="small" pagination={false} dataSource={r.detalleIngresos || []}
@@ -97,7 +103,7 @@ export function HistorialIngresos() {
           { title: 'Proveedor', render: (_: any, r: any) => r.proveedor?.razonSocial },
           { title: 'Factura', dataIndex: 'facturaNum' },
           { title: 'Registró', render: (_: any, r: any) => r.usuario?.nombreCompleto || r.idUsuario },
-          { title: 'Total', align: 'right' as const, render: (_: any, r: any) => pesos(total(r)) },
+          { title: 'Total', align: 'right' as const, render: (_: any, r: any) => pesos(totalIngreso(r)) },
           {
             title: 'Estado', width: 190, render: (_: any, r: any) => r.anulado
               ? <Tag color="red" title={r.motivoAnulacion}>Anulado: {r.motivoAnulacion}</Tag> : <Tag color="green">Vigente</Tag>,
@@ -123,7 +129,7 @@ export function AjusteInventario() {
   const tipo = Form.useWatch('tipo', form) || 'CONTEO'
   const cantidad = Form.useWatch('cantidad', form)
   const cargarProductos = useCallback(async () => {
-    try { setProductos(lista(await apiService.get('/productos', { take: 5000 })).filter((p: any) => p.tipoProducto !== 'DOSIFICADO')) } catch (e: any) { message.error(errorDe(e)) }
+    try { setProductos(lista(await apiService.getAll('/productos')).filter((p: any) => p.tipoProducto !== 'DOSIFICADO')) } catch (e: any) { message.error(errorDe(e)) }
   }, [])
   useEffect(() => { cargarProductos() }, [cargarProductos])
   const producto = useMemo(() => productos.find((p) => p.idProducto === idProducto), [productos, idProducto])
@@ -187,7 +193,7 @@ export function Movimientos() {
   const [pagina, setPagina] = useState(1)
   const [cargando, setCargando] = useState(false)
   const PAGINA = 50
-  useEffect(() => { apiService.get('/productos', { take: 5000 }).then((r) => setProductos(lista(r))).catch(() => undefined) }, [])
+  useEffect(() => { apiService.getAll('/productos').then((r) => setProductos(lista(r))).catch(() => undefined) }, [])
   const cargar = useCallback(async () => {
     setCargando(true)
     try {

@@ -18,7 +18,7 @@ import { PlusOutlined, EditOutlined, DeleteOutlined, SafetyOutlined, SettingOutl
 import ModalDrawer from '../../../components/common/ModalDrawer'
 import { usePermissions } from '../../../hooks/usePermissions'
 import { Permisos } from '../../../store/auth.store'
-import { get, post, patch, remove } from '../../../api/services/api'
+import { getAll, post, patch, remove } from '../../../api/services/api'
 
 const { Title } = Typography
 
@@ -75,7 +75,7 @@ const Roles = () => {
   const loadData = useCallback(async () => {
     setLoadingTable(true)
     try {
-      const resp: any = await get('/admin/roles')
+      const resp: any = await getAll('/admin/roles')
       const raw = resp?.data || []
       const mapped: Rol[] = raw.map((r: any) => {
         let permisosParsed: Permisos = fullPermisos()

@@ -1,3 +1,4 @@
+import { paginar } from '../common/paginacion';
 import { Injectable, NotFoundException, MethodNotAllowedException, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateEfectivoNrDto, CompletarEfectivoNrDto, CreateSaldoDigitalDto, UpdateSaldoDigitalDto, QueryFacturacionNrqDto } from './dto/treasury.dto';
@@ -26,16 +27,21 @@ export class TreasuryService {
       throw new BadRequestException('La visita no coincide con la máquina y el operador o no tiene una venta válida');
     }
     const totalVendido = new Prisma.Decimal(visita.ventaNr.toString());
-    const veos = Math.max(0, Number(dto.veosRecog ?? 0));
-    const datafono = Math.max(0, Number(dto.datafonoRecog ?? 0));
-    const cupos = Math.max(0, Number(dto.cuposRecog ?? 0));
+    const veos = Number(dto.veosRecog ?? 0);
+    const datafono = Number(dto.datafonoRecog ?? 0);
+    const cupos = Number(dto.cuposRecog ?? 0);
     const nequi = dto.nequiRecog ?? 0;
     const mediosNoEfectivo = new Prisma.Decimal(veos).plus(datafono).plus(cupos).plus(nequi);
+    // Si lo cobrado por medios electrónicos supera lo vendido, el efectivo esperado queda en 0 pero se avisa.
     const efectivoEsperado = Prisma.Decimal.max(0, totalVendido.minus(mediosNoEfectivo));
+    const advertencias: string[] = [];
+    if (mediosNoEfectivo.gt(totalVendido)) {
+      advertencias.push(`Los pagos por medios electrónicos ($${mediosNoEfectivo.toString()}) superan lo vendido según el contador ($${totalVendido.toString()}): revise las lecturas y los valores digitados.`);
+    }
     // Si se digitó el efectivo que trae el operador, el recaudo queda cerrado;
     // de lo contrario queda PENDIENTE hasta completarse.
     const tieneEfectivo = dto.efectivoRecog !== undefined && dto.efectivoRecog !== null;
-    const efectivoRecog = tieneEfectivo ? Math.max(0, Number(dto.efectivoRecog)) : 0;
+    const efectivoRecog = tieneEfectivo ? Number(dto.efectivoRecog) : 0;
 
     // El efectivo recogido se desglosa en BILLETES y MONEDAS (el operador entrega por
     // separado). Su suma debe coincidir con el efectivo total recogido.
@@ -45,8 +51,8 @@ export class TreasuryService {
     let efectivoBilletes = 0;
     let efectivoMonedas = 0;
     if (tieneSplit) {
-      efectivoBilletes = Math.max(0, Number(dto.efectivoBilletes ?? 0));
-      efectivoMonedas = Math.max(0, Number(dto.efectivoMonedas ?? 0));
+      efectivoBilletes = Number(dto.efectivoBilletes ?? 0);
+      efectivoMonedas = Number(dto.efectivoMonedas ?? 0);
       const sumaSplit = efectivoBilletes + efectivoMonedas;
       if (tieneEfectivo && Math.abs(sumaSplit - efectivoRecog) > 0.001) {
         throw new BadRequestException(
@@ -88,7 +94,7 @@ export class TreasuryService {
     if (estado === 'CERRADO') {
       await tx.visitas.update({ where: { idVisita: visita.idVisita }, data: { estado: 'RECAUDADA' } });
     }
-    return recaudo;
+    return { ...recaudo, advertencias };
     });
   }
 
@@ -444,7 +450,7 @@ export class TreasuryService {
     if (dto.efectivoRecog === undefined || dto.efectivoRecog === null) {
       throw new BadRequestException('Debe digitar el efectivo recogido para cerrar el recaudo');
     }
-    const efectivoRecog = Math.max(0, Number(dto.efectivoRecog));
+    const efectivoRecog = Number(dto.efectivoRecog);
     // Desglose en billetes/monedas. Si no se envían, se asume todo en billetes.
     const tieneSplit =
       (dto.efectivoBilletes !== undefined && dto.efectivoBilletes !== null) ||
@@ -452,8 +458,8 @@ export class TreasuryService {
     let efectivoBilletes = r.efectivoBilletes ? Number(r.efectivoBilletes) : 0;
     let efectivoMonedas = r.efectivoMonedas ? Number(r.efectivoMonedas) : 0;
     if (tieneSplit) {
-      efectivoBilletes = Math.max(0, Number(dto.efectivoBilletes ?? 0));
-      efectivoMonedas = Math.max(0, Number(dto.efectivoMonedas ?? 0));
+      efectivoBilletes = Number(dto.efectivoBilletes ?? 0);
+      efectivoMonedas = Number(dto.efectivoMonedas ?? 0);
       const sumaSplit = efectivoBilletes + efectivoMonedas;
       if (Math.abs(sumaSplit - efectivoRecog) > 0.001) {
         throw new BadRequestException(
@@ -486,15 +492,23 @@ export class TreasuryService {
     throw new MethodNotAllowedException('DELETE no permitido para registros de tesorería cerrados');
   }
 
-  async findAllSaldos() {
-    return this.prisma.saldosDigitales.findMany({
-      include: {
-        maquina: { select: { serial: true, ubicacionEsp: true } },
-        usuario: { select: { idUsuario: true } },
-        visita: { select: { idVisita: true, fechaVisita: true, recaudo: { select: { idRecaudo: true, estado: true } } } },
-      },
-      orderBy: { fechaTransaccion: 'desc' },
-    });
+  async findAllSaldos(query: { skip?: string; take?: string; fechaInicio?: string; fechaFin?: string } = {}) {
+    const { skip, take } = paginar(query);
+    const { desde, hasta } = rangoColombia(query.fechaInicio, query.fechaFin);
+    const where = { fechaTransaccion: { gte: desde, lt: hasta } };
+    const [data, total] = await Promise.all([
+      this.prisma.saldosDigitales.findMany({
+        skip, take, where,
+        include: {
+          maquina: { select: { serial: true, ubicacionEsp: true } },
+          usuario: { select: { idUsuario: true } },
+          visita: { select: { idVisita: true, fechaVisita: true, recaudo: { select: { idRecaudo: true, estado: true } } } },
+        },
+        orderBy: { fechaTransaccion: 'desc' },
+      }),
+      this.prisma.saldosDigitales.count({ where }),
+    ]);
+    return { data, total, skip, take };
   }
 
   async createSaldo(dto: CreateSaldoDigitalDto, userId: number) {

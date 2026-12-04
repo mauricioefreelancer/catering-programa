@@ -21,7 +21,7 @@ import { PlusOutlined, SearchOutlined, EditOutlined, DeleteOutlined, UserOutline
 import ModalDrawer from '../../../components/common/ModalDrawer'
 import { usePermissions } from '../../../hooks/usePermissions'
 import { Permisos } from '../../../store/auth.store'
-import { get, post, patch, remove } from '../../../api/services/api'
+import { getAll, post, patch, remove } from '../../../api/services/api'
 
 const { Title } = Typography
 const { Option } = Select
@@ -77,8 +77,8 @@ const Usuarios = () => {
     setFetching(true)
     try {
       const [usersRes, rolesRes] = await Promise.all([
-        get<{ data: any[]; total: number }>('/admin/usuarios', { skip: 0, take: 200 }),
-        get<{ data: RolDto[]; total: number }>('/admin/roles', { skip: 0, take: 100 }),
+        getAll('/admin/usuarios'),
+        getAll<RolDto>('/admin/roles'),
       ])
       const rows: UsuarioRow[] = (usersRes.data || []).map((u: any) => ({
         id: Number(u.idUsuario || u.id) || 0,

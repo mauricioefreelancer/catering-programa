@@ -8,29 +8,121 @@ import { calcularConsumoCategoria, nombreCategoria, unidadCategoria } from '../c
 import { evaluarTolerancia, ParametrosService } from '../admin/parametros.service';
 import { baseEspirales, ultimasLecturas } from '../common/ultimas-lecturas';
 import { calcularVentaTeorica, LineaVenta } from '../common/venta-teorica';
+import { paginar } from '../common/paginacion';
+import { rangoColombia } from '../common/fecha-colombia';
 
 @Injectable()
 export class OperadorPedidoService {
   constructor(private prisma: PrismaService, private parametros: ParametrosService) {}
 
-  async findAll(params?: { idOperador?: number; idMaquina?: number; estado?: string }) {
+  async findAll(params?: { idOperador?: number; idMaquina?: number; estado?: string; fechaDesde?: string; fechaHasta?: string; skip?: string; take?: string }) {
     const where: any = {};
     if (params?.idOperador) where.idOperador = Number(params.idOperador);
     if (params?.idMaquina) where.idMaquina = Number(params.idMaquina);
     if (params?.estado) where.estado = params.estado;
-    return this.prisma.pedidosOperador.findMany({
-      where,
-      include: {
-        maquina: { include: { cliente: true } },
-        operador: true,
-        visita: { select: { estado: true } },
-        producto: true,
-        mapaMp: true,
-        despachosBodega: { orderBy: { fechaHora: 'desc' } },
+    const { desde, hasta } = rangoColombia(params?.fechaDesde, params?.fechaHasta);
+    if (desde || hasta) where.fechaHora = { gte: desde, lt: hasta };
+    const { skip, take } = paginar(params ?? {});
+    const [data, total] = await Promise.all([
+      this.prisma.pedidosOperador.findMany({
+        where, skip, take,
+        include: {
+          maquina: { include: { cliente: true } },
+          operador: true,
+          visita: { select: { estado: true } },
+          producto: true,
+          mapaMp: true,
+          despachosBodega: { orderBy: { fechaHora: 'desc' } },
+        },
+        orderBy: [{ fechaHora: 'desc' }, { idPedido: 'desc' }],
+      }),
+      this.prisma.pedidosOperador.count({ where }),
+    ]);
+    return { data, total, skip, take };
+  }
+
+  /**
+   * Anula una visita mal digitada. Solo la última visita vigente de la máquina, sin despachos
+   * vigentes, sin recaudo, sin saldos digitales ni facturación NRQ ya generada. Sus pedidos quedan
+   * ANULADOS, los pedidos que esa visita había reemplazado vuelven a quedar abiertos y la
+   * máquina vuelve a las lecturas de la visita anterior. El registro se conserva con su motivo.
+   */
+  async anularVisita(idVisita: number, motivo: string, userId: number) {
+    return this.prisma.$transaction(
+      async (tx) => {
+        await tx.$queryRaw`SELECT set_config('app.current_user_id', ${String(userId)}, TRUE)`;
+        const base = await tx.visitas.findUnique({ where: { idVisita }, select: { idMaquina: true } });
+        if (!base) throw new NotFoundException('Visita no encontrada');
+        // Mismo orden de bloqueos que al registrar una visita: máquina, visita y pedidos.
+        await tx.$queryRaw`SELECT "ID_Maquina" FROM "MAQUINAS_Y_TIENDAS" WHERE "ID_Maquina" = ${base.idMaquina} FOR UPDATE`;
+        await tx.$queryRaw`SELECT "ID_Visita" FROM "VISITAS" WHERE "ID_Visita" = ${idVisita} FOR UPDATE`;
+        const visita = await tx.visitas.findUnique({
+          where: { idVisita },
+          include: { recaudo: { select: { idRecaudo: true } }, pedidos: { include: { despachosBodega: { select: { cantDespachada: true } } } } },
+        });
+        if (!visita) throw new NotFoundException('Visita no encontrada');
+        if (visita.estado === 'ANULADA') throw new BadRequestException('Esta visita ya está anulada');
+        if (visita.recaudo || visita.estado === 'RECAUDADA') {
+          throw new BadRequestException('La visita ya tiene un recaudo de tesorería: no se puede anular.');
+        }
+        const ultima = await tx.visitas.findFirst({
+          where: { idMaquina: visita.idMaquina, estado: { not: 'ANULADA' } },
+          orderBy: [{ fechaVisita: 'desc' }, { idVisita: 'desc' }],
+          select: { idVisita: true },
+        });
+        if (ultima && ultima.idVisita !== idVisita) {
+          throw new BadRequestException(`Solo se puede anular la última visita de la máquina: la visita #${ultima.idVisita} es posterior. Anule primero esa.`);
+        }
+        const idsPedidos = visita.pedidos.map(p => p.idPedido).sort((a, b) => a - b);
+        if (idsPedidos.length) {
+          await tx.$queryRaw`SELECT "ID_Pedido" FROM "PEDIDOS_OPERADOR" WHERE "ID_Pedido" IN (${Prisma.join(idsPedidos)}) ORDER BY "ID_Pedido" FOR UPDATE`;
+        }
+        const conDespacho = visita.pedidos.filter(p => p.despachosBodega.reduce((t, d) => t + d.cantDespachada, 0) !== 0);
+        if (conDespacho.length) {
+          throw new BadRequestException(`La visita tiene ${conDespacho.length} pedido(s) con producto despachado. Anule esos despachos primero (Despachos → Historial y anulaciones).`);
+        }
+        if (await tx.saldosDigitales.count({ where: { idVisita } })) {
+          throw new BadRequestException('La visita tiene saldos digitales asociados: elimínelos o muévalos primero.');
+        }
+        const facturada = await tx.lecturasNrq.count({ where: { idVisita, porcentajeCliente: { gt: 0 } } })
+          ? await tx.tesoreriaFacturacionNrq.count({ where: { idMaquina: visita.idMaquina, fechaFin: { gte: visita.fechaVisita } } })
+          : 0;
+        if (facturada) throw new BadRequestException('La visita ya está dentro de un período con facturación NRQ generada: no se puede anular.');
+
+        // Pedidos que esta visita había dejado como REEMPLAZADOS vuelven a estar abiertos.
+        let restaurados = 0;
+        for (const pedido of visita.pedidos) {
+          if (pedido.idPedidoReemplazado == null) continue;
+          const previo = await tx.pedidosOperador.findUnique({
+            where: { idPedido: pedido.idPedidoReemplazado }, include: { despachosBodega: { select: { cantDespachada: true } } },
+          });
+          if (!previo || previo.estado !== EstadoPedido.REEMPLAZADO) continue;
+          const despachado = previo.despachosBodega.reduce((t, d) => t + d.cantDespachada, 0);
+          await tx.pedidosOperador.update({
+            where: { idPedido: previo.idPedido },
+            data: { estado: despachado > 0 ? EstadoPedido.PARCIAL : EstadoPedido.PENDIENTE, pendienteCongelado: null },
+          });
+          restaurados++;
+        }
+        await tx.pedidosOperador.updateMany({ where: { idGrupo: idVisita }, data: { estado: EstadoPedido.ANULADO, pendienteCongelado: null } });
+        await tx.visitas.update({
+          where: { idVisita },
+          data: { estado: 'ANULADA', motivoAnulacion: motivo, fechaAnulacion: new Date(), idUsuarioAnula: userId },
+        });
+        // La máquina vuelve a las lecturas de la visita anterior.
+        const anterior = await tx.visitas.findFirst({
+          where: { idMaquina: visita.idMaquina, estado: { not: 'ANULADA' } },
+          orderBy: [{ fechaVisita: 'desc' }, { idVisita: 'desc' }],
+          select: { fechaVisita: true, nrEfectivoActual: true },
+        });
+        await tx.maquinasYTiendas.update({
+          where: { idMaquina: visita.idMaquina },
+          data: { fechaUltimaVisita: anterior?.fechaVisita ?? null, ultimoContadorNR: anterior?.nrEfectivoActual ?? null },
+        });
+        return { idVisita, anulada: true, pedidosAnulados: idsPedidos.length, pedidosRestaurados: restaurados };
       },
-      orderBy: { fechaHora: 'desc' },
-      take: 500,
-    });
+      { timeout: 60000, maxWait: 30000 },
+    );
   }
 
   async create(dto: CreatePedidoOperadorDto, userId?: number | null) {

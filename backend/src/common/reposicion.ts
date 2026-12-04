@@ -5,6 +5,8 @@ export enum EstadoPedido {
   RECHAZADO = 'RECHAZADO',
   REEMPLAZADO = 'REEMPLAZADO',
   NO_REPONER = 'NO_REPONER',
+  /** El pedido pertenece a una visita anulada por mal digitada. */
+  ANULADO = 'ANULADO',
 }
 
 export const PEDIDOS_ABIERTOS = [EstadoPedido.PENDIENTE, EstadoPedido.PARCIAL];

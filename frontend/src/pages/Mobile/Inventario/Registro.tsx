@@ -45,9 +45,10 @@ export default function InventarioMobile() {
       const [maquina, lecturas, operadores] = await Promise.all([
         apiService.get<Maquina>(`/maquinas/${id}`),
         apiService.get<Lecturas>(`/maquinas/${id}/ultimas-lecturas`),
-        apiService.get<{ idUsuario: number; idOperador: number }[]>('/operadores').catch(() => []),
+        apiService.getAll<{ idUsuario: number; idOperador: number }>('/operadores').catch(() => []),
       ])
-      const idOperador = (Array.isArray(operadores) ? operadores : []).find(o => o.idUsuario === Number(usuario?.idUsuario ?? usuario?.id))?.idOperador
+      const listaOperadores: { idUsuario: number; idOperador: number }[] = Array.isArray(operadores) ? operadores : (operadores as any)?.data ?? []
+      const idOperador = listaOperadores.find(o => o.idUsuario === Number(usuario?.idUsuario ?? usuario?.id))?.idOperador
         ?? maquina.idOperador
       setDatos({ maquina, lecturas, idOperador })
     } catch {

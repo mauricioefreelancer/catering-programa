@@ -1,5 +1,5 @@
 import { Type } from 'class-transformer';
-import { IsArray, IsBoolean, IsInt, IsNotEmpty, IsOptional, IsUUID, Max, Min, ValidateNested } from 'class-validator';
+import { IsArray, IsBoolean, IsInt, IsNotEmpty, IsOptional, IsString, IsUUID, Max, Min, MinLength, ValidateNested } from 'class-validator';
 
 export class PedidoItemDto {
   @IsInt() @IsNotEmpty() idProducto: number;
@@ -23,4 +23,8 @@ export class CreatePedidoOperadorDto {
   @IsUUID() idEnvio: string;
   @IsArray() @ValidateNested({ each: true }) @Type(() => PedidoItemDto) items: PedidoItemDto[];
   @IsOptional() @IsArray() @ValidateNested({ each: true }) @Type(() => LecturaNrqDto) nrqLecturas?: LecturaNrqDto[];
+}
+
+export class AnularVisitaDto {
+  @IsString() @MinLength(3, { message: 'Indica el motivo de la anulación' }) motivo: string;
 }

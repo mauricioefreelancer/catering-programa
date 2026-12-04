@@ -94,8 +94,8 @@ const VendidoPorVisita = () => {
   const loadCatalogo = useCallback(async () => {
     try {
       const [clientesRes, maquinasRes]: any[] = await Promise.all([
-        apiService.get('/clientes?take=2000').catch(() => []),
-        apiService.get('/maquinas?take=2000').catch(() => []),
+        apiService.getAll('/clientes').catch(() => []),
+        apiService.getAll('/maquinas').catch(() => []),
       ])
       const cliList = Array.isArray(clientesRes) ? clientesRes : clientesRes?.data ?? []
       const maqList = Array.isArray(maquinasRes) ? maquinasRes : maquinasRes?.data ?? []
