@@ -14,7 +14,15 @@ import { SQL_PEDIDO_VENCIDO, pedidoVencido, diaDeDespacho, HORA_CORTE_PEDIDOS } 
 export class DespachosService {
   constructor(private prisma: PrismaService, private pedidos: OperadorPedidoService) {}
 
-  async pendientes() {
+  /** El perfil Bodega despacha a cualquier hora: no le aplica el corte de las 3 p. m. */
+  private async sinCorte(userId?: number | null): Promise<boolean> {
+    if (!userId) return false;
+    const u = await this.prisma.usuariosSistema.findUnique({ where: { idUsuario: userId }, select: { rol: { select: { nombreRol: true } } } });
+    return u?.rol?.nombreRol?.trim().toLowerCase() === 'bodega';
+  }
+
+  async pendientes(userId?: number | null) {
+    const condicion = (await this.sinCorte(userId)) ? Prisma.sql`TRUE` : SQL_PEDIDO_VENCIDO;
     const raw: any = await this.prisma.$queryRaw`
       SELECT p.*, m."Serial", m."Ubicacion_Esp", m."Tipo" AS "tipoMaquina", c."Razon_Social" AS "clienteNombre",
              o."Nombre_Completo", pr."Nombre_Producto", mp."Espiral_Codigo" AS "espiralCodigo",
@@ -28,7 +36,7 @@ export class DespachosService {
       LEFT JOIN public."MAPA_MATERIA_PRIMA" mp ON p."ID_Mapa_MP" = mp."ID_Mapa_MP"
       LEFT JOIN public."DESPACHOS_BODEGA" d ON p."ID_Pedido" = d."ID_Pedido"
       LEFT JOIN public."VISITAS" v ON v."ID_Visita" = p."ID_Grupo"
-      WHERE p."Estado" IN ('PENDIENTE', 'PARCIAL') AND ${SQL_PEDIDO_VENCIDO}
+      WHERE p."Estado" IN ('PENDIENTE', 'PARCIAL') AND ${condicion}
       GROUP BY p."ID_Pedido", m."Serial", m."Ubicacion_Esp", m."Tipo", c."Razon_Social", o."Nombre_Completo", pr."Nombre_Producto", mp."Espiral_Codigo", mp."Capacidad_Max"
       ORDER BY p."Fecha_Hora" ASC
     `;
@@ -64,6 +72,7 @@ export class DespachosService {
   }
 
   async create(dto: CreateDespachoDto, userId: number) {
+    const sinCorte = await this.sinCorte(userId);
     return this.prisma.$transaction(
       async (tx) => {
         // Contexto de auditoría dentro de la transacción: el usuario es el de la sesión.
@@ -106,7 +115,7 @@ export class DespachosService {
         });
         // Los pedidos hechos después de las 3 p. m. quedan para el día siguiente, salvo que bodega los adelante.
         const noVencidos = cargados.filter(p => !pedidoVencido(p.fechaHora, new Date(), !!p.visita?.despachoAdelantadoEn));
-        if (noVencidos.length) {
+        if (!sinCorte && noVencidos.length) {
           const serial = noVencidos[0].maquina.serial;
           throw new BadRequestException(`El pedido de la máquina ${serial} se hizo después de las ${HORA_CORTE_PEDIDOS % 12 || 12} p. m. y queda para el siguiente día de despacho. Si necesita despacharlo hoy, use "Despachar hoy".`);
         }
@@ -233,7 +242,8 @@ export class DespachosService {
     );
   }
   /** Pedidos hechos después del corte (3 p. m.): quedan para el siguiente día de despacho, por máquina. */
-  async paraManana() {
+  async paraManana(userId?: number | null) {
+    if (await this.sinCorte(userId)) return [];
     const filas = await this.prisma.$queryRaw<any[]>`
       SELECT v."ID_Visita" AS "idVisita", m."ID_Maquina" AS "idMaquina", m."Serial" AS serial, m."Tipo" AS "tipoMaquina",
              m."Ubicacion_Esp" AS ubicacion, c."Razon_Social" AS cliente, o."Nombre_Completo" AS operador,
