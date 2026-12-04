@@ -32,6 +32,7 @@ import {
   WarningOutlined,
   CheckCircleOutlined,
   MinusCircleOutlined,
+  DeleteOutlined,
 } from '@ant-design/icons'
 import { usePermissions } from '../../hooks/usePermissions'
 import { Devoluciones, HistorialDespachos } from './DespachosTabs'
@@ -252,6 +253,11 @@ const agruparPorMaquina = (filas: FilaPedido[], productosStockMap: Record<number
 const DespachosPendientes = () => {
   const { usuario } = useAuth()
   const perm = usePermissions('despachos')
+  // Eliminar el pedido de una máquina: solo quien puede eliminar pedidos (Engenitix y Administrador).
+  const permPedidos = usePermissions('pedidosOperador')
+  const [eliminando, setEliminando] = useState<PedidoAgrupado | null>(null)
+  const [motivoEliminar, setMotivoEliminar] = useState('')
+  const [enviandoEliminar, setEnviandoEliminar] = useState(false)
   const [cargando, setCargando] = useState(true)
   const [filasRaw, setFilasRaw] = useState<FilaPedido[]>([])
   const [grupos, setGrupos] = useState<PedidoAgrupado[]>([])
@@ -264,6 +270,25 @@ const DespachosPendientes = () => {
   const [adelantando, setAdelantando] = useState<number | null>(null)
   const [tirillas, setTirillas] = useState<{ lote: number; serial: string }[] | null>(null)
   const [bajandoTirilla, setBajandoTirilla] = useState<number | null>(null)
+
+  const eliminarPedido = async () => {
+    if (!eliminando) return
+    if (motivoEliminar.trim().length < 3) { message.warning('Escribe el motivo'); return }
+    const visitas = Array.from(new Set(filasRaw.filter((f) => f.idMaquina === eliminando.idMaquina && f.idGrupo != null).map((f) => Number(f.idGrupo)))).sort((a, b) => b - a)
+    if (!visitas.length) { message.error('No se encontró el pedido de esta máquina'); return }
+    setEnviandoEliminar(true)
+    try {
+      // La más reciente primero: el sistema solo permite eliminar la última visita de la máquina.
+      for (const id of visitas) await apiService.post(`/pedidos-operador/visitas/${id}/anular`, { motivo: motivoEliminar.trim() })
+      message.success(`Pedido de la máquina ${eliminando.serial} eliminado: el operador puede volver a hacerlo`)
+      setEliminando(null); setMotivoEliminar('')
+    } catch (e: any) {
+      message.error(`No se pudo eliminar el pedido: ${e?.response?.data?.message ?? e?.message ?? 'error'}`, 8)
+    } finally {
+      setEnviandoEliminar(false)
+      await cargar(true)
+    }
+  }
 
   const despacharHoy = async (idVisita: number) => {
     setAdelantando(idVisita)
@@ -790,6 +815,11 @@ const DespachosPendientes = () => {
                 }
                 extra={
                   <Space onClick={(e) => e.stopPropagation()}>
+                    {permPedidos.eliminar && (
+                      <Tooltip title="Elimina el pedido del operador (quedó mal digitado). La máquina vuelve a estar disponible para que lo haga de nuevo.">
+                        <Button danger icon={<DeleteOutlined />} onClick={() => { setMotivoEliminar(''); setEliminando(g) }}>Eliminar pedido</Button>
+                      </Tooltip>
+                    )}
                     {perm.editar && (
                       <>
                         {g.esSnack ? (
@@ -927,6 +957,19 @@ const DespachosPendientes = () => {
           />
         </Card>
       )}
+
+      <Modal
+        open={!!eliminando}
+        title={`Eliminar el pedido de la máquina ${eliminando?.serial ?? ''}`}
+        okText="Eliminar pedido"
+        okButtonProps={{ danger: true, loading: enviandoEliminar }}
+        cancelText="Cancelar"
+        onCancel={() => setEliminando(null)}
+        onOk={eliminarPedido}
+      >
+        <p>El pedido de {eliminando?.operadorNombre} se elimina y no se despacha. La máquina vuelve a aparecer en el panel del operador para que registre el pedido correcto. El registro queda guardado con el motivo.</p>
+        <Input.TextArea rows={3} placeholder="Motivo (obligatorio)" value={motivoEliminar} onChange={(e) => setMotivoEliminar(e.target.value)} />
+      </Modal>
 
       <Modal
         title="Despacho registrado"
