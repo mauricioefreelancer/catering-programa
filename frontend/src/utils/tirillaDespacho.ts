@@ -3,9 +3,14 @@ import { apiService } from '../api/services/api'
 
 /**
  * Tirilla de despacho para la impresora Epson TM-U220D (matriz de puntos, papel de 7,4 cm).
- * Solo texto en mayúsculas y sin tildes, 33 columnas: es lo que mejor imprime en esa impresora.
+ * Solo texto en mayúsculas y sin tildes: es lo que mejor imprime en esa impresora.
+ * Se entrega como archivo de texto (.txt) para imprimirlo con el Bloc de notas (Consolas 11), igual que
+ * el formato que ya imprime bien; el PDF se conserva solo como alternativa porque en la matriz de puntos
+ * sale con letras rotas.
  */
-export const COLUMNAS_TIRILLA = 33
+export const COLUMNAS_TXT = 30
+export const COLUMNAS_PDF = 33
+let COLUMNAS_TIRILLA = COLUMNAS_PDF
 const ANCHO_PAPEL_MM = 74
 const MARGEN_X_MM = 5.5
 const ALTO_LINEA_MM = 3.7
@@ -64,8 +69,9 @@ const renglon = (espiral: string, nombre: string, cantidad: string, marca = ' ',
 const fechaBogota = (v?: string | Date | null) =>
   (v ? new Date(v) : new Date()).toLocaleString('es-CO', { timeZone: 'America/Bogota', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }).replace(', ', ' ')
 
-/** Texto de la tirilla, una línea por renglón (máximo 33 caracteres). */
-export function construirTirilla(d: TirillaDatos, impreso: Date = new Date()): string[] {
+/** Texto de la tirilla, una línea por renglón (máximo `columnas` caracteres). */
+export function construirTirilla(d: TirillaDatos, impreso: Date = new Date(), columnas: number = COLUMNAS_PDF): string[] {
+  COLUMNAS_TIRILLA = columnas
   const L: string[] = []
   const esSnack = d.maquina.tipo !== 'CAFE'
   L.push(regla('='), centrar('DESPACHO DE BODEGA'), regla('='))
@@ -84,14 +90,18 @@ export function construirTirilla(d: TirillaDatos, impreso: Date = new Date()): s
   L.push(derecha('Productos:', String(d.lineas.length)), derecha('TOTAL UNIDADES:', String(d.totalUnidades)))
   // Solo snacks: valor a precio de venta del cliente, sin IVA. Las máquinas de café no llevan este dato.
   if (esSnack && d.valorVenta != null) {
-    L.push(derecha('VALOR VENTA (sin IVA)', pesos(d.valorVenta)))
+    // Si el valor no cabe en la misma línea (papel angosto), va justo debajo alineado a la derecha.
+    const etiqueta = 'VALOR VENTA (sin IVA)'
+    const valor = pesos(d.valorVenta)
+    if (etiqueta.length + 1 + valor.length <= COLUMNAS_TIRILLA) L.push(derecha(etiqueta, valor))
+    else L.push(etiqueta, valor.padStart(COLUMNAS_TIRILLA))
     if (d.productosSinPrecio > 0) L.push(`* SIN PRECIO: ${d.productosSinPrecio} PRODUCTO(S)`)
   }
   if (d.noDespachados.length) {
     L.push(regla('='), 'NO SE DESPACHA:')
     for (const n of d.noDespachados) L.push(...renglon(n.espiral, n.producto, String(n.pedida), ' ', n.motivo))
   }
-  L.push(regla('='), 'Observaciones:', '', '', regla('.'), '', 'Alisto:  ______________________', '', 'Recibio: ______________________', '')
+  L.push(regla('='), 'Observaciones:', '', '', regla('.'), '', 'Alisto:  ' + '_'.repeat(COLUMNAS_TIRILLA - 9), '', 'Recibio: ' + '_'.repeat(COLUMNAS_TIRILLA - 9), '')
   L.push(regla('='), centrar(`Impreso ${fechaBogota(impreso)}`), regla('='))
   return L
 }
@@ -106,10 +116,30 @@ export function pdfTirilla(lineas: string[]): jsPDF {
   return doc
 }
 
-/** Trae los datos de UN despacho y descarga su tirilla en PDF lista para imprimir. */
+const nombreArchivo = (d: TirillaDatos, lote: number, ext: string) =>
+  `tirilla_despacho_${lote}_${String(d.maquina.serial).replace(/[^A-Za-z0-9_-]/g, '_')}.${ext}`
+
+/** Texto plano de la tirilla: líneas separadas con CRLF (Windows), solo ASCII. */
+export const textoTirilla = (d: TirillaDatos) => construirTirilla(d, new Date(), COLUMNAS_TXT).join('\r\n') + '\r\n'
+
+/** Trae los datos de UN despacho y descarga su tirilla en texto (.txt) lista para imprimir con el Bloc de notas. */
 export async function descargarTirilla(lote: number): Promise<TirillaDatos> {
   const datos = await apiService.get<TirillaDatos>(`/despachos/tirilla/${lote}`)
-  const doc = pdfTirilla(construirTirilla(datos))
-  doc.save(`tirilla_despacho_${lote}_${String(datos.maquina.serial).replace(/[^A-Za-z0-9_-]/g, '_')}.pdf`)
+  const blob = new Blob([textoTirilla(datos)], { type: 'text/plain;charset=us-ascii' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = nombreArchivo(datos, lote, 'txt')
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+  return datos
+}
+
+/** Alternativa en PDF (74 mm de ancho). */
+export async function descargarTirillaPdf(lote: number): Promise<TirillaDatos> {
+  const datos = await apiService.get<TirillaDatos>(`/despachos/tirilla/${lote}`)
+  pdfTirilla(construirTirilla(datos, new Date(), COLUMNAS_PDF)).save(nombreArchivo(datos, lote, 'pdf'))
   return datos
 }

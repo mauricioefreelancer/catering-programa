@@ -260,8 +260,23 @@ const DespachosPendientes = () => {
   const [pendientesAgrupados, setPendientesAgrupados] = useState<PendienteAgrupado[]>([])
   const [filtroBuscar, setFiltroBuscar] = useState('')
   const [filtroOperador, setFiltroOperador] = useState<number | undefined>()
+  const [paraManana, setParaManana] = useState<any[]>([])
+  const [adelantando, setAdelantando] = useState<number | null>(null)
   const [tirillas, setTirillas] = useState<{ lote: number; serial: string }[] | null>(null)
   const [bajandoTirilla, setBajandoTirilla] = useState<number | null>(null)
+
+  const despacharHoy = async (idVisita: number) => {
+    setAdelantando(idVisita)
+    try {
+      await apiService.post(`/despachos/adelantar/${idVisita}`)
+      message.success('Listo: el pedido pasó a los despachos de hoy')
+      await cargar(true)
+    } catch (e: any) {
+      message.error(`No se pudo adelantar el despacho: ${e?.response?.data?.message ?? e?.message ?? 'error'}`)
+    } finally {
+      setAdelantando(null)
+    }
+  }
 
   const bajarTirilla = async (lote: number) => {
     setBajandoTirilla(lote)
@@ -277,12 +292,14 @@ const DespachosPendientes = () => {
   const cargar = async (silent = false) => {
     try {
       if (!silent) setCargando(true)
-      const [pendientesRes, productosRes, agrupados] = await Promise.all([
+      const [pendientesRes, productosRes, agrupados, manana] = await Promise.all([
         apiService.get<any[]>('/despachos/pendientes'),
         apiService.getAll('/productos').catch(() => [] as any[]),
         apiService.get<PendienteAgrupado[]>('/despachos/pendientes-por-despachar'),
+        apiService.get<any[]>('/despachos/para-manana').catch(() => [] as any[]),
       ])
       setPendientesAgrupados(agrupados)
+      setParaManana(Array.isArray(manana) ? manana : [])
       const normalizadas = Array.isArray(pendientesRes)
         ? pendientesRes.map(normalizarFila).filter((p) => p.idPedido > 0)
         : []
@@ -870,13 +887,54 @@ const DespachosPendientes = () => {
         </Collapse>
       )}
 
+      {paraManana.length > 0 && (
+        <Card
+          style={{ marginTop: 24 }}
+          title={<span>🕒 Pedidos hechos después de las 3:00 p. m. — quedaron para el siguiente día de despacho <Tag color="orange">{paraManana.length}</Tag></span>}
+        >
+          <p style={{ color: '#888', marginTop: 0 }}>
+            Los pedidos que los operadores hacen después de las 3:00 p. m. se despachan al día siguiente. Si alguno debe salir hoy, use "Despachar hoy" y pasará a la lista de arriba.
+          </p>
+          <Table
+            rowKey="idVisita"
+            size="small"
+            pagination={false}
+            dataSource={paraManana}
+            scroll={{ x: 'max-content' }}
+            columns={[
+              { title: 'Máquina', dataIndex: 'serial' },
+              { title: 'Ubicación', dataIndex: 'ubicacion' },
+              { title: 'Cliente', dataIndex: 'cliente' },
+              { title: 'Operador', dataIndex: 'operador' },
+              { title: 'Pedido hecho', dataIndex: 'fechaHora', render: (v: string) => fmtFechaSafe(v) },
+              { title: 'Productos', dataIndex: 'lineas', align: 'right' as const },
+              { title: 'Unidades', dataIndex: 'unidades', align: 'right' as const },
+              { title: 'Se despacha', dataIndex: 'diaDespacho', render: (v: string) => <Tag color="blue">{v ? new Date(v + 'T12:00:00').toLocaleDateString('es-CO', { weekday: 'long', day: '2-digit', month: 'short' }) : ''}</Tag> },
+              {
+                title: '', key: 'a', render: (_: any, r: any) => perm.crear ? (
+                  <Popconfirm
+                    title={`¿Despachar hoy la máquina ${r.serial}?`}
+                    description="El pedido pasará a la lista de despachos de hoy aunque se hizo después de las 3:00 p. m."
+                    okText="Sí, despachar hoy"
+                    cancelText="Cancelar"
+                    onConfirm={() => despacharHoy(r.idVisita)}
+                  >
+                    <Button type="primary" ghost loading={adelantando === r.idVisita} icon={<SendOutlined />}>Despachar hoy</Button>
+                  </Popconfirm>
+                ) : null,
+              },
+            ]}
+          />
+        </Card>
+      )}
+
       <Modal
         title="Despacho registrado"
         open={!!tirillas}
         onCancel={() => setTirillas(null)}
         footer={<Button onClick={() => setTirillas(null)}>Cerrar</Button>}
       >
-        <p>El despacho quedó registrado. Descarga la tirilla para imprimirla y ponerla en la canastilla de alistamiento.</p>
+        <p>El despacho quedó registrado. Descarga la tirilla (archivo de texto): ábrela con el Bloc de notas, fuente Consolas 11, e imprímela para la canastilla de alistamiento.</p>
         <Space direction="vertical">
           {(tirillas ?? []).map((t) => (
             <Button key={t.lote} type="primary" icon={<FileTextOutlined />} loading={bajandoTirilla === t.lote} onClick={() => bajarTirilla(t.lote)}>

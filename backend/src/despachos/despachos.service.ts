@@ -7,10 +7,12 @@ import { contextoMovimiento } from '../common/movimiento-inventario';
 import { paginar } from '../common/paginacion';
 import { rangoColombia } from '../common/fecha-colombia';
 import { DevolucionDto } from './dto/despacho.dto';
+import { OperadorPedidoService } from '../operador-pedido/operador-pedido.service';
+import { SQL_PEDIDO_VENCIDO, pedidoVencido, diaDeDespacho, HORA_CORTE_PEDIDOS } from '../common/corte-pedidos';
 
 @Injectable()
 export class DespachosService {
-  constructor(private prisma: PrismaService) {}
+  constructor(private prisma: PrismaService, private pedidos: OperadorPedidoService) {}
 
   async pendientes() {
     const raw: any = await this.prisma.$queryRaw`
@@ -25,7 +27,8 @@ export class DespachosService {
       LEFT JOIN public."PRODUCTOS" pr ON p."ID_Producto" = pr."ID_Producto"
       LEFT JOIN public."MAPA_MATERIA_PRIMA" mp ON p."ID_Mapa_MP" = mp."ID_Mapa_MP"
       LEFT JOIN public."DESPACHOS_BODEGA" d ON p."ID_Pedido" = d."ID_Pedido"
-      WHERE p."Estado" IN ('PENDIENTE', 'PARCIAL')
+      LEFT JOIN public."VISITAS" v ON v."ID_Visita" = p."ID_Grupo"
+      WHERE p."Estado" IN ('PENDIENTE', 'PARCIAL') AND ${SQL_PEDIDO_VENCIDO}
       GROUP BY p."ID_Pedido", m."Serial", m."Ubicacion_Esp", m."Tipo", c."Razon_Social", o."Nombre_Completo", pr."Nombre_Producto", mp."Espiral_Codigo", mp."Capacidad_Max"
       ORDER BY p."Fecha_Hora" ASC
     `;
@@ -99,8 +102,14 @@ export class DespachosService {
         // Snacks: el pedido de una máquina sale COMPLETO o no sale (sin partes ni pendientes que se acumulen).
         const cargados = await tx.pedidosOperador.findMany({
           where: { idPedido: { in: ids } },
-          include: { maquina: { select: { tipo: true, idCliente: true, serial: true } } },
+          include: { maquina: { select: { tipo: true, idCliente: true, serial: true } }, visita: { select: { despachoAdelantadoEn: true } } },
         });
+        // Los pedidos hechos después de las 3 p. m. quedan para el día siguiente, salvo que bodega los adelante.
+        const noVencidos = cargados.filter(p => !pedidoVencido(p.fechaHora, new Date(), !!p.visita?.despachoAdelantadoEn));
+        if (noVencidos.length) {
+          const serial = noVencidos[0].maquina.serial;
+          throw new BadRequestException(`El pedido de la máquina ${serial} se hizo después de las ${HORA_CORTE_PEDIDOS % 12 || 12} p. m. y queda para el siguiente día de despacho. Si necesita despacharlo hoy, use "Despachar hoy".`);
+        }
         const esSnackPedido = (p: { maquina: { tipo: string } }) => p.maquina.tipo !== 'CAFE';
         const visitasSnack = [...new Set(cargados.filter(esSnackPedido).map(p => p.idGrupo).filter((g): g is number => g != null))];
         for (const gid of visitasSnack) {
@@ -223,6 +232,33 @@ export class DespachosService {
       { timeout: 60000, maxWait: 30000 },
     );
   }
+  /** Pedidos hechos después del corte (3 p. m.): quedan para el siguiente día de despacho, por máquina. */
+  async paraManana() {
+    const filas = await this.prisma.$queryRaw<any[]>`
+      SELECT v."ID_Visita" AS "idVisita", m."ID_Maquina" AS "idMaquina", m."Serial" AS serial, m."Tipo" AS "tipoMaquina",
+             m."Ubicacion_Esp" AS ubicacion, c."Razon_Social" AS cliente, o."Nombre_Completo" AS operador,
+             min(p."Fecha_Hora") AS "fechaHora", count(*)::int AS lineas, COALESCE(sum(p."Cant_Sugerida"), 0)::int AS unidades
+      FROM "PEDIDOS_OPERADOR" p
+      JOIN "VISITAS" v ON v."ID_Visita" = p."ID_Grupo"
+      JOIN "MAQUINAS_Y_TIENDAS" m ON m."ID_Maquina" = p."ID_Maquina"
+      LEFT JOIN "CLIENTES" c ON c."ID_Cliente" = m."ID_Cliente"
+      JOIN "OPERADORES" o ON o."ID_Operador" = p."ID_Operador"
+      WHERE p."Estado" IN ('PENDIENTE', 'PARCIAL') AND NOT ${SQL_PEDIDO_VENCIDO}
+      GROUP BY v."ID_Visita", m."ID_Maquina", m."Serial", m."Tipo", m."Ubicacion_Esp", c."Razon_Social", o."Nombre_Completo"
+      ORDER BY min(p."Fecha_Hora")`;
+    return filas.map(f => ({ ...f, diaDespacho: diaDeDespacho(new Date(f.fechaHora)).toISOString().slice(0, 10) }));
+  }
+
+  /** Bodega pide despachar hoy un pedido hecho después del corte. */
+  async adelantar(idVisita: number, userId: number) {
+    const visita = await this.prisma.visitas.findUnique({ where: { idVisita }, select: { idVisita: true, estado: true, despachoAdelantadoEn: true } });
+    if (!visita) throw new NotFoundException('Visita no encontrada');
+    if (visita.estado === 'ANULADA') throw new BadRequestException('La visita está anulada');
+    if (visita.despachoAdelantadoEn) return { idVisita, yaAdelantado: true };
+    await this.prisma.visitas.update({ where: { idVisita }, data: { despachoAdelantadoEn: new Date(), idUsuarioAdelanta: userId } });
+    return { idVisita, adelantado: true };
+  }
+
   /** Guarda en la visita el valor realmente despachado (suma neta de sus despachos, con anulaciones). */
   private async guardarValorVisita(tx: Prisma.TransactionClient, idVisita: number) {
     const { _sum } = await tx.despachosBodega.aggregate({ where: { pedido: { idGrupo: idVisita } }, _sum: { valor: true } });
@@ -352,9 +388,15 @@ export class DespachosService {
     return this.prisma.$transaction(async (tx) => this.anularLinea(tx, idDespacho, motivo, userId), { timeout: 60000, maxWait: 30000 });
   }
 
-  /** Anula todas las líneas vigentes de un despacho (lote) en una sola operación: si una falla, no se anula ninguna. */
+  /**
+   * Anula todas las líneas vigentes de un despacho (lote) en una sola operación: si una falla, no se anula ninguna.
+   * Además elimina el pedido (la visita) del operador: no queda nada pendiente por despachar y la máquina
+   * vuelve a habilitarse para que el operador registre el pedido correcto.
+   * Si el pedido ya no se puede eliminar (p. ej. ya tiene recaudo o hay una visita posterior), el despacho
+   * queda anulado y se avisa en la respuesta.
+   */
   async anularLote(lote: number, motivo: string, userId: number) {
-    return this.prisma.$transaction(async (tx) => {
+    const resumen = await this.prisma.$transaction(async (tx) => {
       const filas = await tx.despachosBodega.findMany({
         where: { lote, cantDespachada: { gt: 0 }, idDespachoAnulado: null }, orderBy: { idDespacho: 'asc' }, select: { idDespacho: true },
       });
@@ -366,8 +408,24 @@ export class DespachosService {
         if (await tx.despachosBodega.findUnique({ where: { idDespachoAnulado: f.idDespacho } })) continue;
         resultados.push(await this.anularLinea(tx, f.idDespacho, motivo, userId));
       }
-      return { lote, lineasAnuladas: resultados.length };
+      const visitas = await tx.$queryRaw<{ idVisita: number }[]>`
+        SELECT DISTINCT p."ID_Grupo" AS "idVisita" FROM "DESPACHOS_BODEGA" d
+        JOIN "PEDIDOS_OPERADOR" p ON p."ID_Pedido" = d."ID_Pedido"
+        WHERE d."Lote" = ${lote} AND p."ID_Grupo" IS NOT NULL`;
+      return { lote, lineasAnuladas: resultados.length, visitas: visitas.map(v => v.idVisita) };
     }, { timeout: 120000, maxWait: 30000 });
+
+    const visitasEliminadas: number[] = [];
+    const avisos: string[] = [];
+    for (const idVisita of resumen.visitas) {
+      try {
+        await this.pedidos.anularVisita(idVisita, `Despacho #${lote} anulado: ${motivo}`, userId);
+        visitasEliminadas.push(idVisita);
+      } catch (e: any) {
+        avisos.push(`El pedido (visita #${idVisita}) no se pudo eliminar: ${e?.response?.message ?? e?.message ?? 'error'}`);
+      }
+    }
+    return { lote, lineasAnuladas: resumen.lineasAnuladas, pedidoEliminado: avisos.length === 0 && visitasEliminadas.length > 0, visitasEliminadas, avisos };
   }
 
   private async anularLinea(tx: Prisma.TransactionClient, idDespacho: number, motivo: string, userId: number) {

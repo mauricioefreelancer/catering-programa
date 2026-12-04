@@ -3,6 +3,7 @@ import { JwtService, type JwtSignOptions } from '@nestjs/jwt';
 import { PrismaService } from '../prisma/prisma.service';
 import * as bcrypt from 'bcrypt';
 import { JwtPayload } from './permissions.guard';
+import { randomUUID } from 'crypto';
 
 const SIGN_EXPIRES = (v: string) =>
   v as unknown as NonNullable<JwtSignOptions>['expiresIn'];
@@ -54,9 +55,12 @@ export class AuthService {
       permisos: merged,
     };
 
+    // Operadores: una sola sesión a la vez. Al ingresar en otro equipo o ventana, la sesión anterior se cierra.
+    const esOperador = !!(await this.prisma.operadores.findFirst({ where: { idUsuario: usuario.idUsuario }, select: { idOperador: true } }));
+    if (esOperador) payload.sid = randomUUID();
     await this.prisma.usuariosSistema.update({
       where: { idUsuario: usuario.idUsuario },
-      data: { ultimoAcceso: new Date() },
+      data: { ultimoAcceso: new Date(), ...(esOperador ? { sesionActiva: payload.sid } : {}) },
     });
 
     return {

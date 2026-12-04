@@ -1,5 +1,6 @@
 import { Injectable, NotFoundException, BadRequestException, ConflictException } from '@nestjs/common';
 import { normalizarSerial } from '../common/serial';
+import { hoyColombia } from '../common/corte-pedidos';
 import { PrismaService } from '../prisma/prisma.service';
 import { esVarianteCafe, VarianteCafe } from '../common/receta-cafe';
 import { categoriasMaquina, completarRecetasBotones, reconstruirRecetaBoton, variantesDisponibles } from '../recetas-cafe/receta-boton.db';
@@ -53,7 +54,12 @@ export class MachinesService {
       // Panel del operador: el servidor entrega solo sus máquinas (antes se filtraba en el
       // navegador sobre una lista cortada). Un usuario sin ficha de operador ve todas.
       const operador = await this.prisma.operadores.findFirst({ where: { idUsuario: idUsuarioOperador }, select: { idOperador: true } });
-      if (operador) where.idOperador = operador.idOperador;
+      if (operador) {
+        where.idOperador = operador.idOperador;
+        // Con pedido registrado hoy la máquina no aparece en su panel hasta mañana.
+        const { inicio, fin } = hoyColombia();
+        where.visitas = { none: { estado: { not: 'ANULADA' }, fechaVisita: { gte: inicio, lt: fin } } };
+      }
     }
     const [data, total] = await Promise.all([
       this.prisma.maquinasYTiendas.findMany({

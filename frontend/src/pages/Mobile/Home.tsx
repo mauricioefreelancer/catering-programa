@@ -199,6 +199,10 @@ const HomeMobile = () => {
         </Space>
       </Card>
 
+      <div style={{ fontSize: 12, color: '#8c8c8c', marginBottom: 8 }}>
+        Solo se registra un pedido por máquina al día: al enviarlo, la máquina sale de esta lista y vuelve a aparecer mañana.
+      </div>
+
       <Input
         allowClear
         size="large"
@@ -217,7 +221,7 @@ const HomeMobile = () => {
         <List
           itemLayout="horizontal"
           dataSource={filtered}
-          locale={{ emptyText: 'No hay máquinas asignadas. Contacta al administrador.' }}
+          locale={{ emptyText: 'No tienes máquinas pendientes. Las máquinas con pedido registrado hoy vuelven a aparecer mañana. Si falta alguna, contacta al administrador.' }}
           renderItem={(item) => (
             <List.Item
               style={{ padding: 0, marginBottom: 8, borderRadius: 12, overflow: 'hidden' }}

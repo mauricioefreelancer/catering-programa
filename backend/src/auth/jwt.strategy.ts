@@ -22,6 +22,10 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     if (!usuario || !usuario.estado) {
       throw new UnauthorizedException('Usuario no encontrado o inactivo');
     }
+    // Operador con sesión única: si se abrió otra sesión, esta ya no es válida.
+    if (usuario.sesionActiva && payload.sid !== usuario.sesionActiva) {
+      throw new UnauthorizedException('Su sesión se cerró porque se abrió en otro equipo o ventana');
+    }
     const permisosRol = (usuario.rol.permisosCrud || {}) as Record<string, Record<string, boolean>>;
     const excepciones = (usuario.permisosExcepcion || {}) as Record<string, Record<string, boolean>>;
     const merged: Record<string, Record<string, boolean>> = {};

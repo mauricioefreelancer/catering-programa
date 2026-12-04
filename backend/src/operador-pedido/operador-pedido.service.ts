@@ -10,6 +10,7 @@ import { baseEspirales, ultimasLecturas } from '../common/ultimas-lecturas';
 import { calcularVentaTeorica, LineaVenta } from '../common/venta-teorica';
 import { paginar } from '../common/paginacion';
 import { rangoColombia } from '../common/fecha-colombia';
+import { hoyColombia } from '../common/corte-pedidos';
 
 @Injectable()
 export class OperadorPedidoService {
@@ -138,6 +139,15 @@ export class OperadorPedidoService {
         throw new ConflictException('El identificador de envío pertenece a otra visita');
       }
       return { idGrupo: anterior.idVisita, visita: anterior, totalCreados: anterior.pedidos.length, pedidos: anterior.pedidos };
+    }
+    // Un pedido por máquina al día (día de Bogotá): si ya hay uno vigente hoy, no se registra otro hasta mañana.
+    const { inicio: inicioHoy, fin: finHoy } = hoyColombia();
+    const deHoy = await tx.visitas.findFirst({
+      where: { idMaquina: dto.idMaquina, estado: { not: 'ANULADA' }, fechaVisita: { gte: inicioHoy, lt: finHoy } },
+      select: { idVisita: true },
+    });
+    if (deHoy) {
+      throw new ConflictException(`Esta máquina ya tiene un pedido registrado hoy (visita #${deHoy.idVisita}). Podrá registrar otro mañana.`);
     }
     const maquina = await tx.maquinasYTiendas.findUnique({
       where: { idMaquina: dto.idMaquina },

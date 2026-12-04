@@ -14,6 +14,14 @@ export class DespachosController {
   @Permissions('despachos', 'ver')
   pendientes() { return this.srv.pendientes(); }
 
+  @Get('despachos/para-manana')
+  @Permissions('despachos', 'ver')
+  paraManana() { return this.srv.paraManana(); }
+
+  @Post('despachos/adelantar/:idVisita')
+  @Permissions('despachos', 'crear')
+  adelantar(@Param('idVisita') idVisita: string, @Req() req: any) { return this.srv.adelantar(+idVisita, usuarioSesion(req)); }
+
   @Get('despachos/pendientes-por-despachar')
   @Permissions('despachos', 'ver')
   pendientesPorDespachar() { return this.srv.pendientesPorDespachar(); }

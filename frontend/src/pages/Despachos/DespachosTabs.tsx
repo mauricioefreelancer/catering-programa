@@ -96,8 +96,9 @@ export function HistorialDespachos() {
     if (motivo.trim().length < 3) { message.warning('Escribe el motivo de la anulación'); return }
     setEnviando(true)
     try {
-      await apiService.post(`/despachos/lote/${objetivo.lote}/anular`, { motivo: motivo.trim() })
-      message.success('Despacho anulado: el stock volvió a bodega y el pedido quedó pendiente')
+      const r: any = await apiService.post(`/despachos/lote/${objetivo.lote}/anular`, { motivo: motivo.trim() })
+      if (r?.pedidoEliminado) message.success('Despacho anulado: el stock volvió a bodega, el pedido se eliminó y la máquina quedó habilitada para el operador')
+      else message.warning(`Despacho anulado y stock devuelto, pero el pedido NO se eliminó. ${(r?.avisos ?? []).join(' ')}`, 10)
       setObjetivo(null); setMotivo(''); await cargar()
     } catch (e: any) { message.error(errorDe(e)) } finally { setEnviando(false) }
   }
@@ -141,8 +142,8 @@ export function HistorialDespachos() {
       />
       <Modal open={!!objetivo} title={`Anular el despacho #${objetivo?.lote ?? ''}`} okText="Anular despacho" okButtonProps={{ danger: true, loading: enviando }} cancelText="Cancelar"
         onCancel={() => setObjetivo(null)} onOk={anular}>
-        <Text>{objetivo ? `Se devolverán a bodega las ${objetivo.unidades} unidades del despacho de la máquina ${objetivo.serial} y sus productos quedarán pendientes de nuevo.` : ''}</Text>
-        <div style={{ marginTop: 8 }}><Text type="secondary">Si la máquina ya tuvo otra visita, no se puede anular: registra una devolución del operador. Para anular solo un producto, abre el despacho.</Text></div>
+        <Text>{objetivo ? `Se devolverán a bodega las ${objetivo.unidades} unidades del despacho de la máquina ${objetivo.serial} y también se eliminará el pedido del operador (no queda nada pendiente) y la máquina volverá a estar disponible para que haga el pedido correcto.` : ''}</Text>
+        <div style={{ marginTop: 8 }}><Text type="secondary">Si la máquina ya tuvo otra visita o el pedido ya tiene recaudo, el pedido no se puede eliminar: registra una devolución del operador. Para anular solo un producto, abre el despacho.</Text></div>
         <TextArea rows={3} style={{ marginTop: 12 }} placeholder="Motivo (obligatorio)" value={motivo} onChange={(e) => setMotivo(e.target.value)} />
       </Modal>
     </Card>

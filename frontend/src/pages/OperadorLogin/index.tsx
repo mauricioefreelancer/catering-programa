@@ -20,7 +20,12 @@ const esOperador = (u?: any): boolean => {
 
 const OperadorLogin = () => {
   const [loading, setLoading] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  // Si la sesión anterior se cerró porque se abrió otra, se avisa aquí (una sola vez).
+  const [error, setError] = useState<string | null>(() => {
+    const m = sessionStorage.getItem('motivoCierreSesion')
+    if (m) sessionStorage.removeItem('motivoCierreSesion')
+    return m
+  })
   const { login, logout, isAuth, usuario } = useAuth()
   const navigate = useNavigate()
   const [form] = Form.useForm()

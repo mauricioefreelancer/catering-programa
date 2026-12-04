@@ -27,8 +27,13 @@ api.interceptors.response.use(
     if (error.response?.status === 401) {
       localStorage.removeItem('token')
       localStorage.removeItem('auth')
-      if (window.location.pathname !== '/login') {
-        window.location.href = '/login'
+      // Se guarda el motivo (p. ej. "se abrió otra sesión") para mostrarlo en la pantalla de ingreso.
+      const motivo = error.response?.data?.message
+      if (typeof motivo === 'string' && /otro equipo|otra sesi/i.test(motivo)) sessionStorage.setItem('motivoCierreSesion', motivo)
+      // El operador vuelve a su propia pantalla de ingreso.
+      const destino = window.location.pathname.startsWith('/mobile') ? '/operador' : '/login'
+      if (window.location.pathname !== destino) {
+        window.location.href = destino
       }
     }
     return Promise.reject(error)

@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { Layout, Avatar, Button, Dropdown, Typography, Space } from 'antd'
 import { UserOutlined, LogoutOutlined, WifiOutlined } from '@ant-design/icons'
 import { Outlet, useNavigate, Link } from 'react-router-dom'
@@ -18,6 +19,24 @@ const MobileLayout = () => {
 
   // Todos los usuarios, incluido el operador, pueden cerrar sesión desde el botón de perfil.
   // El operador vuelve a su propia pantalla de ingreso; los demás, al ingreso general.
+  // Las ventanas del mismo equipo comparten la sesión (mismo navegador): si en otra ventana se cierra la sesión
+  // esta también se cierra, y si se vuelve a ingresar, esta ventana toma esa misma sesión. Así nunca hay dos
+  // sesiones distintas del operador abiertas a la vez en el mismo equipo.
+  useEffect(() => {
+    if (!esOperador) return
+    const alCambiar = (e: StorageEvent) => {
+      if (e.key !== 'token' || e.newValue === e.oldValue) return
+      if (e.newValue) {
+        window.location.reload()
+      } else {
+        sessionStorage.setItem('motivoCierreSesion', 'Su sesión se cerró en otra ventana de este equipo')
+        window.location.replace('/operador')
+      }
+    }
+    window.addEventListener('storage', alCambiar)
+    return () => window.removeEventListener('storage', alCambiar)
+  }, [esOperador])
+
   const userMenu = [
     {
       key: 'logout',

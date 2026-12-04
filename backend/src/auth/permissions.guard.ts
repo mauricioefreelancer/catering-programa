@@ -16,6 +16,8 @@ export interface JwtPayload {
   email: string;
   idRol: number;
   permisos: Record<string, Record<string, boolean>>;
+  /** Identificador de sesión (solo operadores): abrir otra sesión invalida la anterior. */
+  sid?: string;
 }
 
 /**

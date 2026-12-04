@@ -44,6 +44,8 @@ model UsuariosSistema {
   visitasRegistradas Visitas[]
   parametrosActualizados ParametrosSistema[]
   devolucionesRegistradas DevolucionesOperador[]
+  /// Identificador de la sesión vigente de un operador: abrir otra cierra la anterior.
+  sesionActiva String? @map("Sesion_Activa") @db.VarChar(64)
 
   @@map("USUARIOS_SISTEMA")
 }
@@ -374,6 +376,9 @@ model Visitas {
   motivoAnulacion   String?  @map("Motivo_Anulacion") @db.Text
   fechaAnulacion    DateTime? @map("Fecha_Anulacion")
   idUsuarioAnula    Int?     @map("ID_Usuario_Anula")
+  /// Despacho pedido por bodega el mismo día aunque el pedido se hizo después del corte.
+  despachoAdelantadoEn DateTime? @map("Despacho_Adelantado_En")
+  idUsuarioAdelanta Int?     @map("ID_Usuario_Adelanta")
 
   maquina  MaquinasYTiendas @relation(fields: [idMaquina], references: [idMaquina], onDelete: Restrict)
   operador Operadores      @relation(fields: [idOperador], references: [idOperador], onDelete: Restrict)
