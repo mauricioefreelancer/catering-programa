@@ -18,6 +18,7 @@ import {
   Statistic,
   Spin,
   Modal,
+  Alert,
   Radio,
   Tag,
   Tabs,
@@ -215,7 +216,6 @@ const NuevoIngreso = () => {
     }
   }
 
-  const [sobreStockConfirmado, setSobreStockConfirmado] = useState(false)
   const handleConfirm = async () => {
     let values: any
     try {
@@ -229,32 +229,6 @@ const NuevoIngreso = () => {
     }
     if (!(usuario?.idUsuario) && !(usuario?.id)) {
       message.error('No hay sesión de usuario válida (idUsuario) para registrar quién hace el ingreso. Re-inicia sesión.')
-      return
-    }
-    // Si hay productos en sobrestock y el usuario aún no confirma, pedir confirmación.
-    if (sobreStockItems.length > 0 && !sobreStockConfirmado) {
-      Modal.confirm({
-        title: `⚠️ Alerta de SobreStock (${sobreStockItems.length})`,
-        icon: <Tag color="orange">SobreStock</Tag>,
-        content: (
-          <div>
-            <p>Los siguientes productos quedarán por encima de su stock máximo al recibirlos:</p>
-            {sobreStockItems.map((s) => (
-              <div key={s.id} style={{ marginBottom: 8 }}>
-                • <b>{s.productoNombre || `Producto #${s.productoId}`}</b>: tendrá{' '}
-                <Tag color="red">{Number(s.stockActual || 0) + Number(s.cantidad || 0)} uds</Tag> (máx. {s.stockMax}).
-              </div>
-            ))}
-            <p style={{ marginTop: 12, marginBottom: 0 }}>¿Desea recibirlos de todas formas?</p>
-          </div>
-        ),
-        okText: 'Sí, recibir de todas formas',
-        cancelText: 'Cancelar',
-        onOk: () => {
-          setSobreStockConfirmado(true)
-          setTimeout(() => handleConfirm(), 100)
-        },
-      })
       return
     }
     setLoading(true)
@@ -280,7 +254,6 @@ const NuevoIngreso = () => {
       }
       form.resetFields()
       setItems([])
-      setSobreStockConfirmado(false)
     } catch (err: any) {
       message.error(err?.response?.data?.message || 'Error al guardar ingreso')
     } finally {
@@ -514,6 +487,16 @@ const NuevoIngreso = () => {
           )}
         </Card>
       </Spin>
+
+      {sobreStockItems.length > 0 && (
+        <Alert
+          style={{ marginTop: 16 }}
+          type="warning"
+          showIcon
+          message={`${sobreStockItems.length} producto(s) quedarán sobre su stock máximo`}
+          description={sobreStockItems.map((s) => `${s.productoNombre || `Producto #${s.productoId}`}: ${Number(s.stockActual || 0) + Number(s.cantidad || 0)} / máx ${s.stockMax}`).join(' · ')}
+        />
+      )}
 
       <div style={{ textAlign: 'right', marginTop: 16 }}>
         <Space>
