@@ -64,6 +64,24 @@ export class InventoryService {
     });
   }
 
+  /** Ingreso vigente (no anulado) que ya usa ese número de factura, sin importar el proveedor. */
+  private async facturaRegistrada(db: Prisma.TransactionClient | PrismaService, facturaNormalizada: string) {
+    const f = await db.$queryRaw<{ idIngreso: number; proveedor: string; fecha: Date }[]>`
+      SELECT i."ID_Ingreso" AS "idIngreso", p."Razon_Social" AS proveedor, i."Fecha_Hora" AS fecha
+      FROM "INGRESOS_BODEGA" i JOIN "PROVEEDORES" p ON p."ID_Proveedor" = i."ID_Proveedor"
+      WHERE NOT i."Anulado" AND upper(btrim(regexp_replace(i."Factura_Num", '\s+', ' ', 'g'))) = ${facturaNormalizada}
+      ORDER BY i."ID_Ingreso" LIMIT 1`;
+    return f[0] ?? null;
+  }
+
+  /** Para avisar en el formulario, antes de guardar, si el número de factura ya fue ingresado. */
+  async facturaExiste(factura: string) {
+    const n = normalizarFactura(factura);
+    if (!n) return { existe: false };
+    const f = await this.facturaRegistrada(this.prisma, n);
+    return f ? { existe: true, idIngreso: f.idIngreso, proveedor: f.proveedor, fecha: f.fecha } : { existe: false };
+  }
+
   async create(dto: CreateIngresoDto, userId: number) {
     const prov = await this.prisma.proveedores.findUnique({ where: { idProveedor: dto.idProveedor } });
     if (!prov) throw new NotFoundException('Proveedor no encontrado');
@@ -73,13 +91,11 @@ export class InventoryService {
     try {
       return await this.prisma.$transaction(async (tx) => {
         await bloquearCostos(tx);
-        // Serializa los ingresos de una misma factura para que no se registre dos veces.
-        await tx.$executeRaw`SELECT pg_advisory_xact_lock(771432, hashtext(${`${dto.idProveedor}|${factura}`}))`;
-        const repetido = await tx.$queryRaw<{ id: number }[]>`
-          SELECT "ID_Ingreso" AS id FROM "INGRESOS_BODEGA"
-          WHERE "ID_Proveedor" = ${dto.idProveedor} AND NOT "Anulado" AND upper(btrim("Factura_Num")) = ${factura} LIMIT 1`;
-        if (repetido.length) {
-          throw new BadRequestException(`La factura ${factura} de este proveedor ya fue registrada (ingreso #${repetido[0].id}). Si es un error, anule ese ingreso primero.`);
+        // El número de factura es único en todo el sistema: se serializa para que no se registre dos veces.
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(771432, hashtext(${factura}))`;
+        const repetido = await this.facturaRegistrada(tx, factura);
+        if (repetido) {
+          throw new BadRequestException(`La factura ${factura} ya existe en el sistema (ingreso #${repetido.idIngreso} de ${repetido.proveedor}). Si es un error, anule ese ingreso primero.`);
         }
         const ids = [...new Set(dto.detalle.map(d => d.idProducto))].sort((a, b) => a - b);
         // Bloquea los productos: dos ingresos o despachos simultáneos no pisan el stock del otro.

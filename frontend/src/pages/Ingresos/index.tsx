@@ -437,13 +437,37 @@ const NuevoIngreso = () => {
             <Row gutter={16}>
               <Col xs={24} md={8}>
                 <Form.Item label="Proveedor" name="proveedorId" rules={[{ required: true, message: 'Seleccione proveedor' }]}>
-                  <Select placeholder="Seleccione proveedor" showSearch>
-                    {proveedores.map((p) => <Option key={p.id} value={p.id}>{p.nombre}</Option>)}
-                  </Select>
+                  <Select
+                    placeholder="Escriba o seleccione el proveedor"
+                    showSearch
+                    optionFilterProp="label"
+                    notFoundContent="Ningún proveedor coincide"
+                    options={proveedores.map((p) => ({ value: p.id, label: p.nombre }))}
+                  />
                 </Form.Item>
               </Col>
               <Col xs={24} md={8}>
-                <Form.Item label="N° Factura Compra" name="factura" rules={[{ required: true }]}>
+                <Form.Item
+                  label="N° Factura Compra"
+                  name="factura"
+                  validateTrigger={['onBlur']}
+                  rules={[
+                    { required: true, message: 'Ingrese el número de factura' },
+                    {
+                      // El número de factura es único: se avisa apenas se escribe si ya fue ingresada.
+                      validator: async (_: unknown, valor: string) => {
+                        const f = String(valor ?? '').trim()
+                        if (!f) return
+                        try {
+                          const r: any = await apiService.get('/ingresos-bodega/factura-existe', { factura: f })
+                          if (r?.existe) throw new Error(`Esta factura ya existe en el sistema (ingreso #${r.idIngreso} de ${r.proveedor}).`)
+                        } catch (e: any) {
+                          if (e?.message?.startsWith('Esta factura ya existe')) throw e
+                        }
+                      },
+                    },
+                  ]}
+                >
                   <Input placeholder="FAC-2024-00123" />
                 </Form.Item>
               </Col>
@@ -522,11 +546,13 @@ const NuevoIngreso = () => {
           </Form.Item>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <Form.Item name="idProveedor" label="Proveedor (Opcional)">
-              <Select allowClear placeholder="Seleccione el proveedor de este producto">
-                {proveedores.map((pr) => (
-                  <Option key={pr.id} value={pr.id}>{pr.nombre}</Option>
-                ))}
-              </Select>
+              <Select
+                allowClear
+                showSearch
+                optionFilterProp="label"
+                placeholder="Escriba o seleccione el proveedor de este producto"
+                options={proveedores.map((pr) => ({ value: pr.id, label: pr.nombre }))}
+              />
             </Form.Item>
             <Form.Item name="codigo_barras" label="Código Barras" rules={[{ required: true, message: 'Código requerido' }]}>
               <CampoCodigoBarras />
