@@ -305,10 +305,10 @@ const Precios = () => {
         <Space wrap>
           <Button icon={<ReloadOutlined />} onClick={loadData} loading={fetching}>Recargar</Button>
           <Input allowClear prefix={<SearchOutlined />} placeholder="Buscar..." value={search} onChange={(e) => setSearch(e.target.value)} style={{ width: 240 }} />
-          <Select allowClear placeholder="Filtrar Cliente" value={fCliente} onChange={(v) => setFCliente(v)} style={{ width: 220 }}>
+          <Select allowClear showSearch optionFilterProp="children" notFoundContent="Ningún cliente coincide" placeholder="Filtrar Cliente (escriba para buscar)" value={fCliente} onChange={(v) => setFCliente(v)} style={{ width: 260 }}>
             {clientes.map((c) => <Option key={c.id} value={c.id}>{c.razonSocial || c.nombre || `Cliente #${c.id}`}</Option>)}
           </Select>
-          <Select allowClear placeholder="Filtrar Producto" value={fProducto} onChange={(v) => setFProducto(v)} style={{ width: 240 }}>
+          <Select allowClear showSearch optionFilterProp="children" notFoundContent="Ningún producto coincide" placeholder="Filtrar Producto (escriba para buscar)" value={fProducto} onChange={(v) => setFProducto(v)} style={{ width: 280 }}>
             {productos.map((p) => <Option key={p.id} value={p.id}>{p.nombreProducto || p.nombre || `Producto #${p.id}`}</Option>)}
           </Select>
           {perm.ver && <DescargarInventarioPrecios precios={data} />}
@@ -381,7 +381,7 @@ const Precios = () => {
                   if (modo === 'CLIENTE') {
                     return (
                       <Form.Item name="idCliente" label="Seleccionar Cliente" rules={[{ required: true }]}>
-                        <Select placeholder="Seleccione cliente">
+                        <Select showSearch optionFilterProp="children" notFoundContent="Ningún cliente coincide" placeholder="Escriba o seleccione el cliente">
                           {clientes.map((c) => <Option key={c.id} value={c.id}>{c.razonSocial || c.nombre || `Cliente #${c.id}`}</Option>)}
                         </Select>
                       </Form.Item>
@@ -390,7 +390,7 @@ const Precios = () => {
                   if (modo === 'PRODUCTO') {
                     return (
                       <Form.Item name="idProducto" label="Seleccionar Producto" rules={[{ required: true }]}>
-                        <Select placeholder="Seleccione producto">
+                        <Select showSearch optionFilterProp="children" notFoundContent="Ningún producto coincide" placeholder="Escriba o seleccione el producto">
                           {productos.map((p) => <Option key={p.id} value={p.id}>{p.nombreProducto || p.nombre || `Producto #${p.id}`}</Option>)}
                         </Select>
                       </Form.Item>
