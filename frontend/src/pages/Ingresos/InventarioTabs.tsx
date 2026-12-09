@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Alert, Button, Card, DatePicker, Form, Input, InputNumber, Modal, Radio, Select, Space, Table, Tag, Typography, message } from 'antd'
+import { Alert, Button, Card, DatePicker, Form, Input, InputNumber, Modal, Radio, Select, Space, Table, Tag, Tooltip, Typography, message } from 'antd'
 import { ReloadOutlined, StopOutlined } from '@ant-design/icons'
 import dayjs from 'dayjs'
 import { usePermissions } from '../../hooks/usePermissions'
@@ -85,16 +85,19 @@ export function HistorialIngresos() {
         <Button icon={<ReloadOutlined />} onClick={cargar} loading={cargando}>Recargar</Button>
       </Space>
       <Table
-        rowKey="idIngreso" size="small" loading={cargando} dataSource={data}
+        rowKey="idIngreso" size="small" loading={cargando} dataSource={data} scroll={{ x: 1100 }}
         pagination={{ current: pagina, pageSize: PAGINA, total, showSizeChanger: false, onChange: setPagina, showTotal: (t) => `Total ${t} ingresos` }}
         expandable={{
           expandedRowRender: (r: any) => (
+            <>
+            <div style={{ marginBottom: 8 }}><b>Observaciones:</b> {r.observaciones?.trim() ? r.observaciones : <span style={{ color: '#999' }}>Sin observaciones</span>}</div>
             <Table rowKey="idDetIngreso" size="small" pagination={false} dataSource={r.detalleIngresos || []}
               columns={[
                 { title: 'Producto', render: (_: any, d: any) => d.producto?.nombreProducto },
                 { title: 'Cantidad', dataIndex: 'cantidadRecib', align: 'right' as const },
                 { title: 'Costo unitario', dataIndex: 'costoUnitarioCompra', align: 'right' as const, render: (v: any) => pesos(Number(v)) },
               ]} />
+            </>
           ),
         }}
         columns={[
@@ -102,6 +105,7 @@ export function HistorialIngresos() {
           { title: 'Fecha', dataIndex: 'fechaHora', render: fechaHora, width: 150 },
           { title: 'Proveedor', render: (_: any, r: any) => r.proveedor?.razonSocial },
           { title: 'Factura', dataIndex: 'facturaNum' },
+          { title: 'Observaciones', dataIndex: 'observaciones', width: 260, ellipsis: { showTitle: false }, render: (v: string) => (v?.trim() ? <Tooltip title={v} placement="topLeft"><span>{v}</span></Tooltip> : <span style={{ color: '#bbb' }}>—</span>) },
           { title: 'Registró', render: (_: any, r: any) => r.usuario?.nombreCompleto || r.idUsuario },
           { title: 'Total', align: 'right' as const, render: (_: any, r: any) => pesos(totalIngreso(r)) },
           {
