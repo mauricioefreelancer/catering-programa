@@ -593,7 +593,7 @@ const Maquinas = () => {
           ...original,
           espiral: codEspiral,
           capacidad_max: Number(values.capacidad_max),
-          cantidad_actual: Number(values.cantidad_actual ?? 0),
+          cantidad_actual: Number(values.cantidad_actual ?? original?.cantidad_actual ?? 0),
           porcentajeCliente: values.porcentajeCliente ?? 0,
           lecturaInicial: values.lecturaInicial ?? original?.lecturaInicial,
           productoId: values.productoId,
@@ -881,27 +881,25 @@ const Maquinas = () => {
 
     // ---- Mapa de la máquina ----
     let tituloMapa = 'MAPA MP (ESPIRALES)'
-    let columnas: string[] = ['Espiral', 'Producto Asignado', 'Precio Venta', 'Capacidad Actual', 'Capacidad Máx.', '% cliente']
+    let columnas: string[] = ['Espiral', 'Producto Asignado', 'Precio Venta', 'Capacidad Máx.', '% cliente']
     let filas: any[] = []
 
     if (esCafe) {
       tituloMapa = 'MAPA DE INSUMOS'
-      columnas = ['Espiral', 'Producto Asignado', 'Capacidad Actual', 'Capacidad Máx.', '% cliente']
+      columnas = ['Espiral', 'Producto Asignado', 'Capacidad Máx.', '% cliente']
       filas = espirales.map((e) => [
         e.espiral,
         e.productoNombre || 'Sin asignar',
-        e.cantidad_actual ?? 0,
         e.capacidad_max ?? 0,
         `${e.porcentajeCliente ?? 0}%`,
       ])
       if (botones.length > 0) {
         tituloMapa = 'MAPA DE INSUMOS + BOTONES NRQ'
-        columnas = ['Botón/Espiral', 'Producto Asignado', 'Precio Venta', 'Capacidad Actual', 'Capacidad Máx.', '% cliente']
+        columnas = ['Botón/Espiral', 'Producto Asignado', 'Precio Venta', 'Capacidad Máx.', '% cliente']
         const filasBotones = botones.map((b) => [
           b.boton,
           b.productoNombre || 'Sin asignar',
           b.precio_venta_cliente ?? '—',
-          '—',
           '—',
           `${b.porcentajeCliente ?? 0}%`,
         ])
@@ -914,7 +912,6 @@ const Maquinas = () => {
         e.precio_venta_cliente !== undefined && e.precio_venta_cliente !== null
           ? `$${Number(e.precio_venta_cliente).toLocaleString('es-CO')}`
           : '—',
-        e.cantidad_actual ?? 0,
         e.capacidad_max ?? 0,
         `${e.porcentajeCliente ?? 0}%`,
       ])
@@ -922,7 +919,7 @@ const Maquinas = () => {
     if (!esCafe && botones.length) {
       tituloMapa = 'MAPA DE ESPIRALES + BOTONES NRQ'
       filas.push(...botones.map(b => [
-        b.boton, b.productoNombre || 'Sin asignar', b.precio_venta_cliente ?? '—', '—', '—',
+        b.boton, b.productoNombre || 'Sin asignar', b.precio_venta_cliente ?? '—', '—',
         `${b.porcentajeCliente ?? 0}%`,
       ]))
     }
@@ -939,7 +936,7 @@ const Maquinas = () => {
       styles: { fontSize: 8.5, cellPadding: 2 },
       margin: { left: margin, right: margin },
       head: [columnas],
-      body: filas.length ? filas : [['No hay productos asignados', '', '', '', '']],
+      body: filas.length ? filas : [['No hay productos asignados', '', '', '']],
       columnStyles: esCafe && botones.length === 0 ? {} : { 0: { cellWidth: 30 } },
     })
 
@@ -1124,25 +1121,6 @@ const Maquinas = () => {
                               ) : (
                                 <Tag color="gold">Sin precio</Tag>
                               ),
-                          },
-                          {
-                            title: 'Capacidad Actual',
-                            dataIndex: 'cantidad_actual',
-                            width: 130,
-                            align: 'right',
-                            render: (v: number, r: Espiral) => {
-                              const val = v ?? 0
-                              const max = r.capacidad_max ?? 1
-                              const pct = Math.min(100, Math.round((val / max) * 100))
-                              return (
-                                <Space>
-                                  <b>{val}</b>
-                                  <Tag color={val === 0 ? 'red' : pct > 50 ? 'green' : 'gold'}>
-                                    {pct}%
-                                  </Tag>
-                                </Space>
-                              )
-                            },
                           },
                           {
                             title: 'Capacidad Máx.',
@@ -1349,7 +1327,7 @@ const Maquinas = () => {
                 })}
               </Select>
             </Form.Item>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: 12 }}>
               <Form.Item
                 label="Capacidad Máxima"
                 name="capacidad_max"
@@ -1357,15 +1335,6 @@ const Maquinas = () => {
                 initialValue={15}
               >
                 <InputNumber min={1} style={{ width: '100%' }} />
-              </Form.Item>
-              <Form.Item
-                label="Capacidad Actual"
-                name="cantidad_actual"
-                rules={[{ required: true }]}
-                initialValue={0}
-                extra={(tipoSel === 'CAFE' ? 'Stock actual del insumo en la tolva de la máquina.' : 'Stock actual del producto en la espiral.') + ' Se calcula sola: físico del operador + lo despachado (cambia cuando bodega despacha). Lo que se digita aquí solo vale mientras la máquina no tenga ningún despacho.'}
-              >
-                <InputNumber min={0} style={{ width: '100%' }} />
               </Form.Item>
             </div>
             <Form.Item name="porcentajeCliente" label="Porcentaje a cargo del cliente">

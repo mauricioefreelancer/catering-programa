@@ -205,7 +205,7 @@ export function construirLibroMaquinas(opts: {
       const etiqueta = m.tipo === 'CAFE' ? 'Tolva' : 'Espiral'
       for (const e of [...(m.espirales ?? [])].sort((a, b) => (a.espiral || '').localeCompare(b.espiral || '', 'es', { numeric: true }))) {
         filasEsp.push([m.serial, m.clienteNombre || '', ETIQUETA_TIPO[m.tipo] ?? m.tipo, etiqueta, e.espiral || '', e.productoNombre || 'Sin producto',
-          e.productoCategoria || '', Number(e.capacidad_max || 0), Number(e.cantidad_actual || 0),
+          e.productoCategoria || '', Number(e.capacidad_max || 0),
           e.precio_venta_cliente == null ? '' : Number(e.precio_venta_cliente), Number(e.porcentajeCliente || 0), Number(e.lecturaInicial || 0)])
       }
       for (const b of [...(m.botonesNRQ ?? [])].sort((a, c) => (a.boton || '').localeCompare(c.boton || '', 'es', { numeric: true }))) {
@@ -216,9 +216,9 @@ export function construirLibroMaquinas(opts: {
     }
     XLSX.utils.book_append_sheet(
       libro,
-      hojaDeTabla(['Serial', 'Cliente', 'Tipo de máquina', 'Posición', 'Código', 'Producto / insumo', 'Categoría de insumo', 'Capacidad máx.', 'Cantidad actual', 'Precio de venta cliente', '% a cargo del cliente', 'Lectura inicial'],
-        filasEsp, ['texto', 'texto', 'texto', 'texto', 'texto', 'texto', 'texto', 'entero', 'entero', 'pesos', 'entero', 'entero'],
-        [16, 38, 14, 10, 10, 38, 20, 14, 14, 20, 18, 14], 'Sin espirales ni tolvas con estos filtros'),
+      hojaDeTabla(['Serial', 'Cliente', 'Tipo de máquina', 'Posición', 'Código', 'Producto / insumo', 'Categoría de insumo', 'Capacidad máx.', 'Precio de venta cliente', '% a cargo del cliente', 'Lectura inicial'],
+        filasEsp, ['texto', 'texto', 'texto', 'texto', 'texto', 'texto', 'texto', 'entero', 'pesos', 'entero', 'entero'],
+        [16, 38, 14, 10, 10, 38, 20, 14, 20, 18, 14], 'Sin espirales ni tolvas con estos filtros'),
       'Espirales y tolvas',
     )
     XLSX.utils.book_append_sheet(
