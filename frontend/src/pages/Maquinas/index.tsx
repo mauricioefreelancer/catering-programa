@@ -1363,7 +1363,7 @@ const Maquinas = () => {
                 name="cantidad_actual"
                 rules={[{ required: true }]}
                 initialValue={0}
-                extra={tipoSel === 'CAFE' ? 'Stock actual del insumo en la tolva de la máquina.' : 'Stock actual del producto en la espiral.'}
+                extra={(tipoSel === 'CAFE' ? 'Stock actual del insumo en la tolva de la máquina.' : 'Stock actual del producto en la espiral.') + ' Se calcula sola: físico del operador + lo despachado (cambia cuando bodega despacha). Lo que se digita aquí solo vale mientras la máquina no tenga ningún despacho.'}
               >
                 <InputNumber min={0} style={{ width: '100%' }} />
               </Form.Item>

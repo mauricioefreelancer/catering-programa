@@ -11,6 +11,7 @@ import { Prisma } from '@prisma/client';
 import { baseEspirales, ultimasLecturas } from '../common/ultimas-lecturas';
 import { ParametrosService } from '../admin/parametros.service';
 import { paginar } from '../common/paginacion';
+import { aplicarCapacidadActual } from '../common/capacidad-actual';
 
 function porcentajeValido(valor: unknown): number | undefined {
   if (valor == null) return undefined;
@@ -72,6 +73,7 @@ export class MachinesService {
       }),
       this.prisma.maquinasYTiendas.count({ where }),
     ]);
+    await aplicarCapacidadActual(this.prisma, data as any[]);
     return { data, total, skip, take };
   }
 
@@ -85,6 +87,7 @@ export class MachinesService {
       },
     });
     if (!m) throw new NotFoundException('Máquina no encontrada');
+    await aplicarCapacidadActual(this.prisma, [m] as any[]);
     // Enriquecer cada item del mapa con el precio de venta por cliente y el costo
     // del producto, para que el frontend muestre el precio según el cliente asignado.
     const preciosCliente = m.idCliente
