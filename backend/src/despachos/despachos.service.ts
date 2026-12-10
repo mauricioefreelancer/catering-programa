@@ -6,7 +6,8 @@ import { calcularDespacho, EstadoPedido, PEDIDOS_ABIERTOS, pendienteDespachable 
 import { contextoMovimiento } from '../common/movimiento-inventario';
 import { paginar } from '../common/paginacion';
 import { rangoColombia } from '../common/fecha-colombia';
-import { DevolucionDto } from './dto/despacho.dto';
+import { DevolucionDto, RegistroHistoricoDto } from './dto/despacho.dto';
+import { randomUUID } from 'crypto';
 import { OperadorPedidoService } from '../operador-pedido/operador-pedido.service';
 import { SQL_PEDIDO_VENCIDO, pedidoVencido, diaDeDespacho, HORA_CORTE_PEDIDOS } from '../common/corte-pedidos';
 
@@ -71,7 +72,7 @@ export class DespachosService {
     `;
   }
 
-  async create(dto: CreateDespachoDto, userId: number) {
+  async create(dto: CreateDespachoDto, userId: number, opts?: { fecha?: Date }) {
     const sinCorte = await this.sinCorte(userId);
     return this.prisma.$transaction(
       async (tx) => {
@@ -209,6 +210,7 @@ export class DespachosService {
             data: {
               idPedido: pedido.idPedido,
               idUsuario: userId,
+              ...(opts?.fecha ? { fechaHora: opts.fecha } : {}),
               lote: await loteDe(pedido.idGrupo != null ? `v${pedido.idGrupo}` : `m${pedido.idMaquina}`),
               cantDespachada: cantidad,
               pendienteDesp: pendiente,
@@ -241,6 +243,35 @@ export class DespachosService {
       { timeout: 60000, maxWait: 30000 },
     );
   }
+  /**
+   * Registro histórico (solo Administrador / Engenitix): crea el pedido de una máquina con una fecha pasada y lo
+   * despacha completo con esa misma fecha, descontando el stock. Para mercancía que salió y no se registró a tiempo.
+   * Solo si la máquina no tiene visitas posteriores a esa fecha.
+   */
+  async registrarHistorico(dto: RegistroHistoricoDto, userId: number) {
+    const fecha = new Date(dto.fecha);
+    if (isNaN(fecha.getTime()) || fecha.getTime() >= Date.now()) throw new BadRequestException('La fecha debe ser una fecha pasada');
+    const maquina = await this.prisma.maquinasYTiendas.findUnique({ where: { idMaquina: dto.idMaquina }, select: { tipo: true, serial: true, ultimoContadorNR: true } });
+    if (!maquina) throw new NotFoundException('Máquina no encontrada');
+    if (maquina.tipo === 'CAFE') throw new BadRequestException('El registro histórico es solo para máquinas de snacks');
+    const visita: any = await this.pedidos.create(
+      { idMaquina: dto.idMaquina, idOperador: dto.idOperador, nrEfectivoActual: Number(maquina.ultimoContadorNR ?? 0), idEnvio: randomUUID(), items: dto.items },
+      userId, { fecha },
+    );
+    const lineas = (visita.pedidos as { idPedido: number; cantSugerida: number }[])
+      .filter(p => p.cantSugerida > 0)
+      .map(p => ({ idPedido: p.idPedido, cantDespachada: p.cantSugerida, observaciones: `Registro histórico ${fecha.toISOString().slice(0, 10)}: ${dto.motivo}` }));
+    try {
+      const desp = await this.create({ items: lineas }, userId, { fecha });
+      await this.pedidos.confirmarRecibido(visita.idGrupo, userId, true);
+      return { idVisita: visita.idGrupo, serial: maquina.serial, lineas: lineas.length, unidades: desp.despachos.reduce((t, d) => t + d.cantDespachada, 0), noDespachados: desp.noDespachados?.length ?? 0, lotes: desp.lotes };
+    } catch (e) {
+      // No dejar un pedido a medias con fecha pasada.
+      await this.pedidos.anularVisita(visita.idGrupo, 'Registro histórico fallido: se revierte', userId).catch(() => undefined);
+      throw e;
+    }
+  }
+
   /** Pedidos hechos después del corte (3 p. m.): quedan para el siguiente día de despacho, por máquina. */
   async paraManana(userId?: number | null) {
     if (await this.sinCorte(userId)) return [];

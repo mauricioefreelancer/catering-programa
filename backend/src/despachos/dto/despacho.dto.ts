@@ -1,5 +1,6 @@
-import { IsArray, IsBoolean, IsInt, IsNotEmpty, IsOptional, IsString, Min, MinLength, ValidateNested } from 'class-validator';
+import { IsArray, IsBoolean, IsDateString, IsInt, IsNotEmpty, IsOptional, IsString, Min, MinLength, ValidateNested } from 'class-validator';
 import { Type } from 'class-transformer';
+import { PedidoItemDto } from '../../operador-pedido/dto/operador-pedido.dto';
 
 export class DespachoItemDto {
   @IsInt() @IsNotEmpty() idPedido: number;
@@ -24,4 +25,13 @@ export class DevolucionDto {
   @IsOptional() @IsInt() idMaquina?: number;
   @IsInt() @Min(1, { message: 'La cantidad devuelta debe ser mayor que 0' }) cantidad: number;
   @IsString() @MinLength(3, { message: 'Indica el motivo de la devolución' }) motivo: string;
+}
+
+export class RegistroHistoricoDto {
+  @IsInt() idMaquina: number;
+  @IsInt() idOperador: number;
+  /** Fecha y hora (con zona) del pedido y del despacho que no se registraron a tiempo. */
+  @IsDateString() fecha: string;
+  @IsString() @MinLength(3, { message: 'Indica el motivo del registro histórico' }) motivo: string;
+  @IsArray() @ValidateNested({ each: true }) @Type(() => PedidoItemDto) items: PedidoItemDto[];
 }

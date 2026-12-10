@@ -203,7 +203,8 @@ export class OperadorPedidoService {
     return { idVisita, recibido: true, serial: visita.maquina.serial };
   }
 
-  async create(dto: CreatePedidoOperadorDto, userId?: number | null) {
+  /** `opts.fecha`: registro histórico (solo Administrador): el pedido queda con esa fecha, que debe ser posterior a la última visita de la máquina. */
+  async create(dto: CreatePedidoOperadorDto, userId?: number | null, opts?: { fecha?: Date }) {
     const tolerancias = await this.parametros.tolerancias();
     return this.prisma.$transaction(
       async (tx) => {
@@ -218,7 +219,7 @@ export class OperadorPedidoService {
       return { idGrupo: anterior.idVisita, visita: anterior, totalCreados: anterior.pedidos.length, pedidos: anterior.pedidos };
     }
     // Un pedido por máquina al día (día de Bogotá): si ya hay uno vigente hoy, no se registra otro hasta mañana.
-    const { inicio: inicioHoy, fin: finHoy } = hoyColombia();
+    const { inicio: inicioHoy, fin: finHoy } = hoyColombia(opts?.fecha);
     const deHoy = await tx.visitas.findFirst({
       where: { idMaquina: dto.idMaquina, estado: { not: 'ANULADA' }, fechaVisita: { gte: inicioHoy, lt: finHoy } },
       select: { idVisita: true },
@@ -254,7 +255,10 @@ export class OperadorPedidoService {
         if (dto.ultimaVisitaId != null && dto.ultimaVisitaId !== (lecturas.visita?.idVisita ?? 0)) {
           throw new ConflictException('Ya hay otra visita registrada. Recarga las lecturas antes de confirmar.');
         }
-        const fechaVisita = new Date(Math.max(Date.now(), (lecturas.visita?.fechaVisita.getTime() ?? 0) + 1));
+        if (opts?.fecha && lecturas.visita && lecturas.visita.fechaVisita.getTime() >= opts.fecha.getTime()) {
+          throw new BadRequestException(`La máquina ya tiene una visita posterior a esa fecha (visita #${lecturas.visita.idVisita}): no se puede registrar un pedido anterior.`);
+        }
+        const fechaVisita = opts?.fecha ?? new Date(Math.max(Date.now(), (lecturas.visita?.fechaVisita.getTime() ?? 0) + 1));
         const calcular = (nombre: string, anterior: bigint, actual: bigint) => {
           try {
             return diferenciaContador(anterior, actual, dto.reinicioContador === true);
