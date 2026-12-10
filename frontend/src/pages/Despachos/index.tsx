@@ -94,6 +94,8 @@ interface ItemDespachoEdit {
 }
 
 interface PedidoAgrupado {
+  /** Identifica la tarjeta: en snacks es la visita (pedido); en café, la máquina (valor negativo). */
+  clave: number
   idMaquina: number
   serial: string
   ubicacionEsp: string
@@ -186,6 +188,11 @@ const normalizarFila = (raw: any): FilaPedido => {
   }
 }
 
+// Snacks: una tarjeta por pedido (visita); así el 2.º pedido de una máquina no se mezcla con el anterior.
+// Café: una tarjeta por máquina, porque su pendiente puede arrastrarse entre visitas.
+const claveGrupo = (f: FilaPedido): number =>
+  (f.tipoMaquina ?? 'SNACKS') !== 'CAFE' && f.idGrupo != null ? Number(f.idGrupo) : -Number(f.idMaquina)
+
 const agruparPorMaquina = (filas: FilaPedido[], productosStockMap: Record<number, number>): PedidoAgrupado[] => {
   const map = new Map<number, PedidoAgrupado>()
   for (const f of filas) {
@@ -225,8 +232,10 @@ const agruparPorMaquina = (filas: FilaPedido[], productosStockMap: Record<number
       sinStock,
     }
 
-    if (!map.has(f.idMaquina)) {
-      map.set(f.idMaquina, {
+    const clave = claveGrupo(f)
+    if (!map.has(clave)) {
+      map.set(clave, {
+        clave,
         idMaquina: f.idMaquina,
         serial: f.serial ?? `Máq #${f.idMaquina}`,
         ubicacionEsp: f.ubicacionEsp ?? '',
@@ -240,7 +249,7 @@ const agruparPorMaquina = (filas: FilaPedido[], productosStockMap: Record<number
         clienteNombre: f.clienteNombre ?? undefined,
       })
     }
-    const grupo = map.get(f.idMaquina)!
+    const grupo = map.get(clave)!
     grupo.items.push(item)
     if (item.totalDespachadoPrevio > 0) grupo.estado = 'PARCIAL'
     if (f.fechaHora < grupo.fechaPrimerPedido) grupo.fechaPrimerPedido = f.fechaHora
@@ -261,7 +270,7 @@ const DespachosPendientes = () => {
   const [cargando, setCargando] = useState(true)
   const [filasRaw, setFilasRaw] = useState<FilaPedido[]>([])
   const [grupos, setGrupos] = useState<PedidoAgrupado[]>([])
-  const [procesandoMaq, setProcesandoMaq] = useState<Record<number, boolean>>({})
+  const [procesandoMaq, setProcesandoMaq] = useState<Record<number, boolean>>({}) // por clave de tarjeta
   const [openReport, setOpenReport] = useState(false)
   const [pendientesAgrupados, setPendientesAgrupados] = useState<PendienteAgrupado[]>([])
   const [filtroBuscar, setFiltroBuscar] = useState('')
@@ -274,7 +283,9 @@ const DespachosPendientes = () => {
   const eliminarPedido = async () => {
     if (!eliminando) return
     if (motivoEliminar.trim().length < 3) { message.warning('Escribe el motivo'); return }
-    const visitas = Array.from(new Set(filasRaw.filter((f) => f.idMaquina === eliminando.idMaquina && f.idGrupo != null).map((f) => Number(f.idGrupo)))).sort((a, b) => b - a)
+    const visitas = eliminando.clave > 0
+      ? [eliminando.clave]
+      : Array.from(new Set(filasRaw.filter((f) => f.idMaquina === eliminando.idMaquina && f.idGrupo != null).map((f) => Number(f.idGrupo)))).sort((a, b) => b - a)
     if (!visitas.length) { message.error('No se encontró el pedido de esta máquina'); return }
     setEnviandoEliminar(true)
     try {
@@ -392,7 +403,7 @@ const DespachosPendientes = () => {
     return arr
   }, [grupos, filtroBuscar, filtroOperador])
 
-  const totalMaquinasPendientes = gruposFiltrados.length
+  const totalMaquinasPendientes = new Set(gruposFiltrados.map((g) => g.idMaquina)).size
   const totalUnidSugeridas = gruposFiltrados.reduce(
     (s, g) => s + g.items.reduce((a, it) => a + it.cantSugerida, 0),
     0,
@@ -402,10 +413,10 @@ const DespachosPendientes = () => {
     0,
   )
 
-  const actualizarCant = (idMaquina: number, idPedido: number, qty: number) => {
+  const actualizarCant = (clave: number, idPedido: number, qty: number) => {
     setGrupos((prev) =>
       prev.map((g) =>
-        g.idMaquina === idMaquina
+        g.clave === clave
           ? {
               ...g,
               items: g.items.map((it) =>
@@ -425,10 +436,10 @@ const DespachosPendientes = () => {
 
   // "No reponer": marca la fila para que al confirmar NO se envíe producto a este espiral.
   // Con ello este espiral no cuenta como venta y no vuelve a pedirse en la siguiente visita.
-  const toggleNoReponer = (idMaquina: number, idPedido: number) => {
+  const toggleNoReponer = (clave: number, idPedido: number) => {
     setGrupos((prev) =>
       prev.map((g) =>
-        g.idMaquina === idMaquina
+        g.clave === clave
           ? {
               ...g,
               items: g.items.map((it) =>
@@ -444,10 +455,10 @@ const DespachosPendientes = () => {
     )
   }
 
-  const ajustarASugerido = (idMaquina: number) => {
+  const ajustarASugerido = (clave: number) => {
     setGrupos((prev) =>
       prev.map((g) =>
-        g.idMaquina === idMaquina
+        g.clave === clave
           ? {
               ...g,
               items: g.items.map((it) => {
@@ -465,10 +476,10 @@ const DespachosPendientes = () => {
     )
   }
 
-  const marcarACero = (idMaquina: number) => {
+  const marcarACero = (clave: number) => {
     setGrupos((prev) =>
       prev.map((g) =>
-        g.idMaquina === idMaquina
+        g.clave === clave
           ? {
               ...g,
               items: g.items.map((it) => ({
@@ -501,7 +512,7 @@ const DespachosPendientes = () => {
       }
     }
     try {
-      setProcesandoMaq((p) => ({ ...p, [grupo.idMaquina]: true }))
+      setProcesandoMaq((p) => ({ ...p, [grupo.clave]: true }))
       const body = {
         items: grupo.items.map((i) => ({
           idPedido: i.idPedido,
@@ -523,7 +534,7 @@ const DespachosPendientes = () => {
         `Error al confirmar despacho: ${e?.response?.data?.message ?? e?.message ?? 'desconocido'}`,
       )
     } finally {
-      setProcesandoMaq((p) => ({ ...p, [grupo.idMaquina]: false }))
+      setProcesandoMaq((p) => ({ ...p, [grupo.clave]: false }))
     }
   }
 
@@ -629,7 +640,7 @@ const DespachosPendientes = () => {
             {r.sinStock ? (
               <Tag color="red" icon={<WarningOutlined />}>Sin stock: no se despacha</Tag>
             ) : perm.editar ? (
-              <Button size="small" danger type={r.noReponer ? 'primary' : 'dashed'} icon={<MinusCircleOutlined />} onClick={() => toggleNoReponer(grupo.idMaquina, r.idPedido)}>
+              <Button size="small" danger type={r.noReponer ? 'primary' : 'dashed'} icon={<MinusCircleOutlined />} onClick={() => toggleNoReponer(grupo.clave, r.idPedido)}>
                 {r.noReponer ? 'No se despachará' : 'No despachar'}
               </Button>
             ) : null}
@@ -643,14 +654,14 @@ const DespachosPendientes = () => {
               value={r.cantDespachada}
               disabled={!!r.noReponer}
               style={{ width: '100%' }}
-              onChange={(v: any) => actualizarCant(grupo.idMaquina, r.idPedido, Number(v))}
+              onChange={(v: any) => actualizarCant(grupo.clave, r.idPedido, Number(v))}
             />
             <Button
               size="small"
               danger
               type={r.noReponer ? 'primary' : 'dashed'}
               icon={<MinusCircleOutlined />}
-              onClick={() => toggleNoReponer(grupo.idMaquina, r.idPedido)}
+              onClick={() => toggleNoReponer(grupo.clave, r.idPedido)}
             >
               {r.noReponer ? 'No se enviará nada' : 'No reponer'}
             </Button>
@@ -768,7 +779,7 @@ const DespachosPendientes = () => {
         </Card>
       ) : (
         <Collapse
-          defaultActiveKey={[String(gruposFiltrados[0].idMaquina)]}
+          defaultActiveKey={[String(gruposFiltrados[0].clave)]}
           accordion={false}
           size="large"
         >
@@ -781,9 +792,16 @@ const DespachosPendientes = () => {
               return pend > 0 && (i.stockActualProducto ?? 0) < pend
             })
             const fechaFmt = fmtFechaSafe(g.fechaPrimerPedido)
+            // Varias tarjetas de una misma máquina: se identifica cuál es cada pedido.
+            const delaMaquina = grupos
+              .filter((x) => x.idMaquina === g.idMaquina && x.esSnack)
+              .sort((a, b) => new Date(a.fechaPrimerPedido).getTime() - new Date(b.fechaPrimerPedido).getTime())
+            const posicion = delaMaquina.findIndex((x) => x.clave === g.clave) + 1
+            const dia = (v: string) => new Date(v).toLocaleDateString('en-CA', { timeZone: 'America/Bogota' })
+            const deDiaAnterior = g.esSnack && dia(g.fechaPrimerPedido) < dia(new Date().toISOString())
             return (
               <Panel
-                key={g.idMaquina}
+                key={g.clave}
                 header={
                   <Space wrap size={[8, 4]} style={{ padding: '4px 0' }}>
                     <Tag
@@ -809,6 +827,10 @@ const DespachosPendientes = () => {
                     </span>
                     <span style={{ color: '#888' }}>|</span>
                     <span>🕓 {fechaFmt}</span>
+                    {delaMaquina.length > 1 && (
+                      <Tag color="purple">Pedido {posicion} de {delaMaquina.length} de esta máquina</Tag>
+                    )}
+                    {deDiaAnterior && <Tag color="gold">Pedido de un día anterior</Tag>}
                     <Tag color="blue">{totalSugerido} unid. sugeridas</Tag>
                     {totalPrevio > 0 && (
                       <Tag color="geekblue">
@@ -845,12 +867,12 @@ const DespachosPendientes = () => {
                         ) : (
                           <>
                             <Tooltip title="Rellenar con lo que falta para completar la sugerencia (respeta stock)">
-                              <Button size="small" onClick={() => ajustarASugerido(g.idMaquina)} icon={<CheckCircleOutlined />}>
+                              <Button size="small" onClick={() => ajustarASugerido(g.clave)} icon={<CheckCircleOutlined />}>
                                 Auto-sugerido
                               </Button>
                             </Tooltip>
                             <Tooltip title="Poner todas las cantidades a 0 (enviar nada a esta máquina)">
-                              <Button size="small" onClick={() => marcarACero(g.idMaquina)} icon={<MinusCircleOutlined />} danger>
+                              <Button size="small" onClick={() => marcarACero(g.clave)} icon={<MinusCircleOutlined />} danger>
                                 Todo a 0
                               </Button>
                             </Tooltip>
@@ -870,7 +892,7 @@ const DespachosPendientes = () => {
                           <Button
                             type="primary"
                             icon={<SendOutlined />}
-                            loading={!!procesandoMaq[g.idMaquina]}
+                            loading={!!procesandoMaq[g.clave]}
                           >
                             ✅ Confirmar Despacho
                           </Button>
@@ -910,7 +932,7 @@ const DespachosPendientes = () => {
                     </Card>
                   </Col>
                 </Row>
-                <Spin spinning={!!procesandoMaq[g.idMaquina]} tip="Confirmando despacho...">
+                <Spin spinning={!!procesandoMaq[g.clave]} tip="Confirmando despacho...">
                   <Table
                     rowKey="idPedido"
                     dataSource={g.items}

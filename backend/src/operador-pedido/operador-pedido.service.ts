@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, BadRequestException, ConflictException } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException, ConflictException, ForbiddenException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreatePedidoOperadorDto } from './dto/operador-pedido.dto';
@@ -159,6 +159,50 @@ export class OperadorPedidoService {
     }, { timeout: 60000, maxWait: 30000 });
   }
 
+  /** Despachos de snacks que el operador aún no confirma como cargados en la máquina (con lo despachado vigente > 0). */
+  private porRecibirSql(db: Prisma.TransactionClient | PrismaService, filtro: Prisma.Sql) {
+    return db.$queryRaw<{ idVisita: number; idMaquina: number; serial: string; ubicacion: string | null; cliente: string | null; fechaDespacho: Date; lotes: number[]; unidades: number }[]>`
+      SELECT v."ID_Visita" AS "idVisita", m."ID_Maquina" AS "idMaquina", m."Serial" AS serial, m."Ubicacion_Esp" AS ubicacion,
+             c."Razon_Social" AS cliente, max(d."Fecha_Hora") AS "fechaDespacho",
+             array_agg(DISTINCT d."Lote") FILTER (WHERE d."Lote" IS NOT NULL) AS lotes, sum(d."Cant_Despachada")::int AS unidades
+      FROM "VISITAS" v
+      JOIN "MAQUINAS_Y_TIENDAS" m ON m."ID_Maquina" = v."ID_Maquina"
+      LEFT JOIN "CLIENTES" c ON c."ID_Cliente" = m."ID_Cliente"
+      JOIN "PEDIDOS_OPERADOR" p ON p."ID_Grupo" = v."ID_Visita"
+      JOIN "DESPACHOS_BODEGA" d ON d."ID_Pedido" = p."ID_Pedido"
+      WHERE v."Estado" <> 'ANULADA' AND v."Despacho_Recibido_En" IS NULL AND m."Tipo" <> 'CAFE' ${filtro}
+      GROUP BY v."ID_Visita", m."ID_Maquina", m."Serial", m."Ubicacion_Esp", c."Razon_Social"
+      HAVING sum(d."Cant_Despachada") > 0
+      ORDER BY max(d."Fecha_Hora")`;
+  }
+
+  /** Despachos por recibir: los del operador de la sesión; administradores (sin perfil de operador) ven todos. */
+  async porRecibir(userId: number | null) {
+    const operador = userId ? await this.prisma.operadores.findFirst({ where: { idUsuario: userId }, select: { idOperador: true } }) : null;
+    const filtro = operador ? Prisma.sql`AND m."ID_Operador" = ${operador.idOperador}` : Prisma.empty;
+    return this.porRecibirSql(this.prisma, filtro);
+  }
+
+  /**
+   * El operador confirma que ya cargó la máquina con lo despachado. Hasta entonces no puede enviar un pedido nuevo
+   * de esa máquina. Quien puede eliminar pedidos (Administrador / Engenitix) puede marcarlo por cualquier operador.
+   */
+  async confirmarRecibido(idVisita: number, userId: number, esAdmin: boolean) {
+    const visita = await this.prisma.visitas.findUnique({ where: { idVisita }, include: { maquina: { select: { idOperador: true, serial: true } } } });
+    if (!visita || visita.estado === 'ANULADA') throw new NotFoundException('Pedido no encontrado');
+    if (visita.despachoRecibidoEn) return { idVisita, yaRecibido: true };
+    if (!esAdmin) {
+      const operador = await this.prisma.operadores.findFirst({ where: { idUsuario: userId }, select: { idOperador: true } });
+      if (!operador || (operador.idOperador !== visita.maquina.idOperador && operador.idOperador !== visita.idOperador)) {
+        throw new ForbiddenException('Este despacho no es de una de tus máquinas');
+      }
+    }
+    const pendientes = await this.porRecibirSql(this.prisma, Prisma.sql`AND v."ID_Visita" = ${idVisita}`);
+    if (!pendientes.length) throw new BadRequestException('Este pedido no tiene un despacho por recibir');
+    await this.prisma.visitas.update({ where: { idVisita }, data: { despachoRecibidoEn: new Date(), idUsuarioRecibe: userId } });
+    return { idVisita, recibido: true, serial: visita.maquina.serial };
+  }
+
   async create(dto: CreatePedidoOperadorDto, userId?: number | null) {
     const tolerancias = await this.parametros.tolerancias();
     return this.prisma.$transaction(
@@ -192,6 +236,14 @@ export class OperadorPedidoService {
     if (!maquina) throw new NotFoundException('Máquina no encontrada');
     const operador = await tx.operadores.findUnique({ where: { idOperador: dto.idOperador } });
     if (!operador) throw new NotFoundException('Operador no encontrado');
+    // No se acepta un pedido nuevo mientras haya un despacho de esta máquina que el operador no ha confirmado como cargado.
+    if (maquina.tipo !== 'CAFE') {
+      const sinRecibir = await this.porRecibirSql(tx, Prisma.sql`AND m."ID_Maquina" = ${dto.idMaquina}`);
+      if (sinRecibir.length) {
+        const lotes = sinRecibir.flatMap(x => x.lotes ?? []).join(', #');
+        throw new ConflictException(`Antes de enviar un pedido nuevo de la máquina ${maquina.serial}, confirma que ya cargaste el despacho${lotes ? ` #${lotes}` : ''} (opción "Despachos por recibir" de tu panel).`);
+      }
+    }
 
         // Contexto de auditoría dentro de la MISMA transacción (triggers PEDIDOS/MAQUINAS).
         const auditUid = userId ? String(userId) : '';

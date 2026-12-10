@@ -378,6 +378,9 @@ model Visitas {
   idUsuarioAnula    Int?     @map("ID_Usuario_Anula")
   /// Despacho pedido por bodega el mismo día aunque el pedido se hizo después del corte.
   despachoAdelantadoEn DateTime? @map("Despacho_Adelantado_En")
+  /// El operador confirmó que ya cargó la máquina con lo despachado.
+  despachoRecibidoEn DateTime? @map("Despacho_Recibido_En")
+  idUsuarioRecibe    Int?      @map("ID_Usuario_Recibe")
   idUsuarioAdelanta Int?     @map("ID_Usuario_Adelanta")
 
   maquina  MaquinasYTiendas @relation(fields: [idMaquina], references: [idMaquina], onDelete: Restrict)

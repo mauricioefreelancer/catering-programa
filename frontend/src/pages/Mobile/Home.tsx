@@ -1,5 +1,5 @@
 import { useMemo, useEffect, useState } from 'react'
-import { List, Avatar, Typography, Tag, Input, Space, Card, Spin } from 'antd'
+import { List, Avatar, Typography, Tag, Input, Space, Card, Spin, Button, Popconfirm, message } from 'antd'
 import { SearchOutlined, DesktopOutlined, EnvironmentOutlined, CheckCircleOutlined, ClockCircleOutlined, ExclamationCircleOutlined } from '@ant-design/icons'
 import { useNavigate } from 'react-router-dom'
 import { apiService } from '../../api/services/api'
@@ -32,6 +32,27 @@ const HomeMobile = () => {
   const [perfilOperador, setPerfilOperador] = useState<any>(null)
   const navigate = useNavigate()
   const { usuario } = useAuth()
+  // Despachos que bodega ya entregó y que el operador debe confirmar como cargados en la máquina.
+  const [porRecibir, setPorRecibir] = useState<{ idVisita: number; idMaquina: number; serial: string; ubicacion: string | null; lotes: number[]; unidades: number; fechaDespacho: string }[]>([])
+  const [confirmando, setConfirmando] = useState<number | null>(null)
+  const cargarPorRecibir = async () => {
+    try {
+      const r: any = await apiService.get('/pedidos-operador/por-recibir')
+      setPorRecibir(Array.isArray(r) ? r : [])
+    } catch { /* si falla, no se bloquea la pantalla */ }
+  }
+  useEffect(() => { cargarPorRecibir() }, [])
+  const confirmarCarga = async (idVisita: number) => {
+    setConfirmando(idVisita)
+    try {
+      await apiService.post(`/pedidos-operador/visitas/${idVisita}/recibido`)
+      message.success('Listo: ya puedes registrar el pedido de esa máquina')
+      await cargarPorRecibir()
+    } catch (e: any) {
+      message.error(e?.response?.data?.message ?? 'No se pudo confirmar')
+    } finally { setConfirmando(null) }
+  }
+  const maquinasPorRecibir = new Set(porRecibir.map((x) => x.idMaquina))
 
   useEffect(() => {
     let active = true
@@ -199,6 +220,37 @@ const HomeMobile = () => {
         </Space>
       </Card>
 
+      {porRecibir.length > 0 && (
+        <Card
+          size="small"
+          style={{ marginBottom: 12, borderColor: '#faad14', background: '#fffbe6' }}
+          title={<span>📦 Despachos por recibir ({porRecibir.length})</span>}
+        >
+          <div style={{ fontSize: 12, color: '#8c8c8c', marginBottom: 8 }}>
+            Cuando ya cargaste la máquina con lo que te despacharon, confírmalo. Mientras no lo hagas, no puedes enviar un pedido nuevo de esa máquina.
+          </div>
+          {porRecibir.map((x) => (
+            <div key={x.idVisita} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 8 }}>
+              <div style={{ minWidth: 0 }}>
+                <Text strong>{x.serial}</Text>
+                <div style={{ fontSize: 11, color: '#8c8c8c' }}>
+                  {x.ubicacion || 'Sin ubicación'} · despacho {x.lotes?.map((l) => `#${l}`).join(', ')} · {x.unidades} unid. · {formatearFecha(x.fechaDespacho)}
+                </div>
+              </div>
+              <Popconfirm
+                title={`¿Ya cargaste la máquina ${x.serial}?`}
+                description="Confirma solo si ya pusiste en la máquina todo lo despachado."
+                okText="Sí, ya la cargué"
+                cancelText="Todavía no"
+                onConfirm={() => confirmarCarga(x.idVisita)}
+              >
+                <Button type="primary" size="small" loading={confirmando === x.idVisita}>Ya la cargué</Button>
+              </Popconfirm>
+            </div>
+          ))}
+        </Card>
+      )}
+
       <div style={{ fontSize: 12, color: '#8c8c8c', marginBottom: 8 }}>
         Solo se registra un pedido por máquina al día: al enviarlo, la máquina sale de esta lista y vuelve a aparecer mañana.
       </div>
@@ -227,7 +279,13 @@ const HomeMobile = () => {
               style={{ padding: 0, marginBottom: 8, borderRadius: 12, overflow: 'hidden' }}
             >
               <Card
-                onClick={() => navigate(`/mobile/inventario/${item.id}`)}
+                onClick={() => {
+                  if (maquinasPorRecibir.has(item.id)) {
+                    message.warning('Primero confirma que ya cargaste esta máquina con lo despachado (arriba, «Despachos por recibir»).')
+                    return
+                  }
+                  navigate(`/mobile/inventario/${item.id}`)
+                }}
                 hoverable
                 size="small"
                 style={{ width: '100%', padding: 4 }}
@@ -247,6 +305,7 @@ const HomeMobile = () => {
                 }
               >
                 <Space wrap size={6}>
+                  {maquinasPorRecibir.has(item.id) && <Tag color="orange" style={{ fontSize: 11, margin: 0 }}>📦 Confirma tu despacho primero</Tag>}
                   <Tag color="geekblue" style={{ fontSize: 11, margin: 0 }}>{item.tipo}</Tag>
                   <Tag style={{ fontSize: 11, margin: 0 }}>🏢 {item.clienteNombre}</Tag>
                   <Tag color="volcano" style={{ fontSize: 11, margin: 0 }}>

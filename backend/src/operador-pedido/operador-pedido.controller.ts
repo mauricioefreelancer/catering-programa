@@ -36,6 +36,20 @@ export class OperadorPedidoController {
     return this.srv.eliminarPedidoPendiente(+id, dto.motivo, this.userId(req) ?? (() => { throw new UnauthorizedException(); })());
   }
 
+  /** Despachos de snacks que el operador aún no confirma como cargados. */
+  @Get('por-recibir')
+  @Permissions('pedidosOperador', 'ver')
+  porRecibir(@Req() req: Request) { return this.srv.porRecibir(this.userId(req)); }
+
+  /** El operador confirma que ya cargó la máquina (Administrador / Engenitix pueden hacerlo por cualquiera). */
+  @Post('visitas/:id/recibido')
+  @Permissions('pedidosOperador', 'crear')
+  recibido(@Param('id') id: string, @Req() req: Request) {
+    const uid = this.userId(req) ?? (() => { throw new UnauthorizedException(); })();
+    const permisos = (req as any).user?.permisos?.pedidosOperador;
+    return this.srv.confirmarRecibido(+id, uid, !!permisos?.eliminar);
+  }
+
   @Post('visitas/:id/anular')
   @Permissions('pedidosOperador', 'eliminar')
   anularVisita(@Param('id') id: string, @Body() dto: AnularVisitaDto, @Req() req: Request) {

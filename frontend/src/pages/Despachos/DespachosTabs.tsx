@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Alert, Button, Card, DatePicker, Form, Input, InputNumber, Modal, Select, Space, Table, Tag, Typography, message } from 'antd'
+import { Alert, Button, Card, DatePicker, Form, Input, InputNumber, Modal, Popconfirm, Select, Space, Table, Tag, Typography, message } from 'antd'
 import { FileTextOutlined, ReloadOutlined, StopOutlined } from '@ant-design/icons'
 import dayjs from 'dayjs'
 import { usePermissions } from '../../hooks/usePermissions'
@@ -70,6 +70,7 @@ function ProductosDelDespacho({ lote, puedeAnular, onCambio }: { lote: number; p
 /** Despachos ya hechos (uno por máquina y confirmación): se abre cada uno para ver sus productos, imprimir su tirilla o anularlo. */
 export function HistorialDespachos() {
   const perm = usePermissions('despachos')
+  const permPedidos = usePermissions('pedidosOperador')
   const [rango, setRango] = useState(rangoPorDefecto())
   const [buscar, setBuscar] = useState('')
   const [data, setData] = useState<any[]>([])
@@ -131,12 +132,27 @@ export function HistorialDespachos() {
           { title: 'Unidades', dataIndex: 'unidades', align: 'right' as const, width: 90 },
           { title: 'Valor venta', dataIndex: 'valor', align: 'right' as const, width: 120, render: (v: number, r: any) => (r.tipoMaquina === 'CAFE' ? '—' : pesos(v)) },
           { title: 'Registró', dataIndex: 'usuario', width: 140 },
-          { title: 'Estado', dataIndex: 'estado', width: 110, render: (v: string) => (v === 'ANULADO' ? <Tag color="red">Anulado</Tag> : v === 'PARCIAL' ? <Tag color="orange">Anulado en parte</Tag> : <Tag color="green">Vigente</Tag>) },
           {
-            title: 'Acciones', width: 310, render: (_: any, r: any) => (
+            title: 'Estado', dataIndex: 'estado', width: 150, render: (v: string, r: any) => (
+              <Space direction="vertical" size={2}>
+                {v === 'ANULADO' ? <Tag color="red">Anulado</Tag> : v === 'PARCIAL' ? <Tag color="orange">Anulado en parte</Tag> : <Tag color="green">Vigente</Tag>}
+                {v !== 'ANULADO' && r.tipoMaquina !== 'CAFE' && r.unidades > 0 && (r.recibidoEn
+                  ? <Tag color="blue" title={`Confirmado por el operador: ${fechaHora(r.recibidoEn)}`}>Recibido</Tag>
+                  : <Tag color="gold">Por recibir</Tag>)}
+              </Space>
+            ),
+          },
+          {
+            title: 'Acciones', width: 460, render: (_: any, r: any) => (
               <Space>
                 <Button size="small" icon={<FileTextOutlined />} loading={bajando === r.lote} onClick={() => tirillaRtf(r.lote)}>Tirilla</Button>
                 <Button size="small" type="link" onClick={() => tirilla(r.lote)}>.txt</Button>
+                {permPedidos.eliminar && r.estado !== 'ANULADO' && r.tipoMaquina !== 'CAFE' && r.unidades > 0 && !r.recibidoEn && r.idVisita && (
+                  <Popconfirm title="¿Marcar este despacho como recibido?" description="El operador queda habilitado para enviar un pedido nuevo de la máquina." okText="Sí, marcar" cancelText="Cancelar"
+                    onConfirm={async () => { try { await apiService.post(`/pedidos-operador/visitas/${r.idVisita}/recibido`); message.success('Despacho marcado como recibido'); await cargar() } catch (e: any) { message.error(errorDe(e)) } }}>
+                    <Button size="small">Marcar recibido</Button>
+                  </Popconfirm>
+                )}
                 {perm.eliminar && r.estado !== 'ANULADO' && r.lineas > 0 && (
                   <Button size="small" danger icon={<StopOutlined />} onClick={() => { setMotivo(''); setObjetivo(r) }}>Anular despacho</Button>
                 )}

@@ -350,9 +350,10 @@ export class DespachosService {
       LEFT JOIN "CLIENTES" c ON c."ID_Cliente" = m."ID_Cliente"
       JOIN "OPERADORES" o ON o."ID_Operador" = p."ID_Operador"
       LEFT JOIN "USUARIOS_SISTEMA" u ON u."ID_Usuario" = d."ID_Usuario"
+      LEFT JOIN "VISITAS" v ON v."ID_Visita" = p."ID_Grupo"
       WHERE d."Lote" IS NOT NULL ${fDesde} ${fHasta} ${fBuscar}`;
     const data = await this.prisma.$queryRaw<any[]>`
-      SELECT d."Lote" AS lote, min(d."Fecha_Hora") AS "fechaHora", max(p."ID_Grupo") AS "idVisita",
+      SELECT d."Lote" AS lote, min(d."Fecha_Hora") AS "fechaHora", max(p."ID_Grupo") AS "idVisita", max(v."Despacho_Recibido_En") AS "recibidoEn",
              max(m."Serial") AS serial, max(m."Tipo") AS "tipoMaquina", max(c."Razon_Social") AS cliente,
              max(o."Nombre_Completo") AS operador, (array_agg(u."Nombre_Completo" ORDER BY d."ID_Despacho"))[1] AS usuario,
              count(*) FILTER (WHERE d."Cant_Despachada" > 0 AND d."ID_Despacho_Anulado" IS NULL
