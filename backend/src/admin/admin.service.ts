@@ -204,6 +204,19 @@ export class AdminService {
     return row;
   }
 
+  async auditoria(q: { desde?: string; hasta?: string; tabla?: string; skip?: string; take?: string }) {
+    const skip = Math.max(0, parseInt(q.skip as string) || 0);
+    const take = Math.min(Math.max(1, parseInt(q.take as string) || 500), 1000);
+    const where: Prisma.AuditoriaLogWhereInput = {};
+    if (q.desde || q.hasta) where.fechaHora = { ...(q.desde ? { gte: new Date(q.desde) } : {}), ...(q.hasta ? { lt: new Date(q.hasta) } : {}) };
+    if (q.tabla) where.tablaAfectada = q.tabla;
+    const [data, total] = await Promise.all([
+      this.prisma.auditoriaLog.findMany({ where, orderBy: { idLog: 'asc' }, skip, take }),
+      this.prisma.auditoriaLog.count({ where }),
+    ]);
+    return { data: data.map((r) => this.sanitizeRow({ ...r, idLog: r.idLog })), total, skip, take };
+  }
+
   async listTables() {
     const sql = `
       SELECT c.relname AS "tableName",

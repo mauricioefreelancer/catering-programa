@@ -35,6 +35,9 @@ export class AdminController {
   @Delete('usuarios/:id') @Permissions('admin', 'eliminar') removeUsuario(@Param('id') id: string) { return this.srv.removeUsuario(+id); }
 
   // =========== Panel de Datos Maestro =====================================
+  /** Consulta paginada y ordenada de la auditoría (solo lectura): por rango de fechas y tabla. */
+  @Get('auditoria') @Permissions('admin', 'ver') auditoria(@Query() q: any) { return this.srv.auditoria(q); }
+
   @Get('tables') @Permissions('admin', 'ver') listTables() { return this.srv.listTables(); }
 
   @Get('tables/:name') @Permissions('admin', 'ver')
