@@ -1,5 +1,6 @@
 import { Injectable, NotFoundException, ConflictException, ForbiddenException, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { Prisma } from '@prisma/client';
 import { CreateRolDto, UpdateRolDto, CreateUsuarioDto, UpdateUsuarioDto, QueryAdminDto } from './dto/admin.dto';
 import * as bcrypt from 'bcrypt';
 import { paginar } from '../common/paginacion';
@@ -192,6 +193,8 @@ export class AdminService {
   private sanitizeRow(row: any): any {
     if (row === null || row === undefined) return row;
     if (typeof row === 'bigint') return Number.isSafeInteger(Number(row)) ? Number(row) : row.toString();
+    if (row instanceof Date) return row.toISOString();
+    if (Prisma.Decimal.isDecimal(row)) return (row as Prisma.Decimal).toString();
     if (Array.isArray(row)) return row.map(this.sanitizeRow.bind(this));
     if (typeof row === 'object') {
       const out: Record<string, any> = {};
