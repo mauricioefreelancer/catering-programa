@@ -89,7 +89,7 @@ export const routes = createBrowserRouter([
       {
         path: 'dashboard',
         element: (
-          <PermissionRoute modulo="dashboard" accion="ver">
+          <PermissionRoute modulo="dashboard" accion="ver" alternativas={[{ modulo: 'dashboardStock' }]}>
             <Dashboard />
           </PermissionRoute>
         ),

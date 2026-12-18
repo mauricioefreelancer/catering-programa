@@ -14,14 +14,16 @@ const getHomeRoute = (usuario?: any) => {
 interface PermissionRouteProps {
   modulo: string
   accion?: string
+  /** Otros permisos que también dan acceso (basta con uno). */
+  alternativas?: { modulo: string; accion?: string }[]
   children: React.ReactNode
 }
 
-const PermissionRoute = ({ modulo, accion = 'ver', children }: PermissionRouteProps) => {
+const PermissionRoute = ({ modulo, accion = 'ver', alternativas = [], children }: PermissionRouteProps) => {
   const { hasPermission, usuario } = useAuth()
   const navigate = useNavigate()
 
-  if (!hasPermission(modulo, accion)) {
+  if (!hasPermission(modulo, accion) && !alternativas.some((a) => hasPermission(a.modulo, a.accion ?? 'ver'))) {
     const home = getHomeRoute(usuario)
     return (
       <Result

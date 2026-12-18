@@ -117,7 +117,7 @@ const AppLayout = () => {
         </a>
       ),
     })
-    if (hasPermission('dashboard')) {
+    if (hasPermission('dashboard') || hasPermission('dashboardStock')) {
       items.push({ key: '/dashboard', icon: <DashboardOutlined />, label: <Link to="/dashboard">Dashboard</Link> })
     }
     if (hasPermission('clientes')) {

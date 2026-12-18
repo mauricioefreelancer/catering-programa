@@ -786,7 +786,12 @@ const Dashboard = () => {
   const [range, setRange] = useState<[Dayjs | null, Dayjs | null] | null>([dayjs().startOf('month'), dayjs().endOf('month')])
   const { hasPermission, usuario } = useAuth()
 
-  const perfilDefault = hasPermission('dashboard', 'bodega')
+  // Perfiles con acceso solo a «Productos Stock» (p. ej. Bodega): sin KPIs, gráficos, dispositivos ni compras.
+  const soloStock = hasPermission('dashboardStock') && !hasPermission('dashboard') && usuario?.rol !== 'GERENCIA'
+
+  const perfilDefault = soloStock
+    ? 'productos'
+    : hasPermission('dashboard', 'bodega')
     ? 'bodega'
     : hasPermission('tesoreria')
       ? 'tesoreria'
@@ -837,7 +842,7 @@ const Dashboard = () => {
     }
   }, [perfilActivo, cargarDashboard])
 
-  const tabItems: any[] = [
+  const tabItems: any[] = soloStock ? [] : [
     {
       key: 'gerencia',
       label: (
@@ -850,7 +855,7 @@ const Dashboard = () => {
       ),
     },
   ]
-  if (hasPermission('dashboard', 'bodega') || hasPermission('productos', 'ver') || usuario?.rol === 'GERENCIA') {
+  if (soloStock || hasPermission('dashboard', 'bodega') || hasPermission('productos', 'ver') || usuario?.rol === 'GERENCIA') {
     tabItems.unshift({
       key: 'productos',
       label: (
@@ -861,7 +866,7 @@ const Dashboard = () => {
       children: <PanelProductosStock />,
     })
   }
-  if (hasPermission('dashboard', 'bodega') || usuario?.rol === 'GERENCIA') {
+  if (!soloStock && (hasPermission('dashboard', 'bodega') || usuario?.rol === 'GERENCIA')) {
     tabItems.unshift({
       key: 'bodega',
       label: (
@@ -874,7 +879,7 @@ const Dashboard = () => {
       ),
     })
   }
-  if (hasPermission('tesoreria') || usuario?.rol === 'GERENCIA') {
+  if (!soloStock && (hasPermission('tesoreria') || usuario?.rol === 'GERENCIA')) {
     tabItems.push({
       key: 'tesoreria',
       label: (
@@ -917,15 +922,19 @@ const Dashboard = () => {
           Dashboard - Panel de Control
         </Title>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-          <Button icon={<ReloadOutlined />} onClick={() => { if (perfilActivo !== 'productos' && perfilActivo !== 'dispositivos' && perfilActivo !== 'ingresos-bodega') cargarDashboard(perfilActivo) }} loading={loading}>
-            Refrescar
-          </Button>
-          <RangePicker
-            value={range as any}
-            onChange={(v: any) => setRange(v as any)}
-            style={{ minWidth: 280 }}
-            size="large"
-          />
+          {!soloStock && (
+            <>
+              <Button icon={<ReloadOutlined />} onClick={() => { if (perfilActivo !== 'productos' && perfilActivo !== 'dispositivos' && perfilActivo !== 'ingresos-bodega') cargarDashboard(perfilActivo) }} loading={loading}>
+                Refrescar
+              </Button>
+              <RangePicker
+                value={range as any}
+                onChange={(v: any) => setRange(v as any)}
+                style={{ minWidth: 280 }}
+                size="large"
+              />
+            </>
+          )}
         </div>
       </div>
 

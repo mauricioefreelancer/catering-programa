@@ -24,6 +24,7 @@ const { Title } = Typography
 
 const MODULOS = [
   { key: 'dashboard', label: '📊 Dashboard', icon: <SettingOutlined /> },
+  { key: 'dashboardStock', label: '📦 Dashboard: solo «Productos Stock» (para perfiles sin el dashboard completo)' },
   { key: 'clientes', label: '👥 Clientes' },
   { key: 'proveedores', label: '🏭 Proveedores' },
   { key: 'productos', label: '📦 Productos' },
