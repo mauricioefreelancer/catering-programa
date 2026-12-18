@@ -28,6 +28,9 @@ import {
 import dayjs, { Dayjs } from 'dayjs'
 import { useAuth } from '../../hooks/useAuth'
 import { apiService } from '../../api/services/api'
+import DescargarInventario from '../Productos/DescargarInventario'
+import { mapearProductoInventario, type ProductoInventario } from '../../utils/inventarioProductos'
+import { usePermissions } from '../../hooks/usePermissions'
 import { jsPDF } from 'jspdf'
 import autoTable from 'jspdf-autotable'
 
@@ -216,11 +219,22 @@ const PanelProductosStock = () => {
   const [loading, setLoading] = useState(false)
   const [productos, setProductos] = useState<any[]>([])
   const [busqueda, setBusqueda] = useState('')
+  // Mismo conjunto de datos que usa la descarga de inventario del módulo Productos (todos los productos).
+  const [inventario, setInventario] = useState<ProductoInventario[]>([])
+  const [proveedoresInv, setProveedoresInv] = useState<{ id: number; nombre: string }[]>([])
+  const permRecetas = usePermissions('recetasCafe')
 
   const cargar = useCallback(async () => {
     setLoading(true)
     try {
-      const res: any = await apiService.getAll('/productos')
+      const [res, resProv]: any[] = await Promise.all([
+        apiService.getAll('/productos'),
+        apiService.getAll('/proveedores').catch(() => []),
+      ])
+      const todos = Array.isArray(res) ? res : (res?.data || [])
+      setInventario(todos.map(mapearProductoInventario))
+      const provs = Array.isArray(resProv) ? resProv : (resProv?.data || [])
+      setProveedoresInv(provs.map((x: any) => ({ id: Number(x.idProveedor || x.id), nombre: x.razonSocial || x.razon_social || '' })))
       // Los productos terminados de café no manejan stock: no van en esta lista.
       const lista = (Array.isArray(res) ? res : (res?.data || [])).filter((p: any) => (p.tipoProducto ?? p.tipo) !== 'DOSIFICADO')
       const norm = lista.map((p: any) => ({
@@ -275,45 +289,6 @@ const PanelProductosStock = () => {
     { title: 'Stock Mínimo', dataIndex: 'stockMin', key: 'stockMin', width: 130 },
     { title: 'Stock Máximo', dataIndex: 'stockMax', key: 'stockMax', width: 130 },
   ]
-
-  const descargarPDFStock = () => {
-    const doc = new jsPDF()
-    const pageWidth = doc.internal.pageSize.getWidth()
-    const margin = 14
-
-    doc.setFontSize(15)
-    doc.setFont('helvetica', 'bold')
-    doc.setTextColor(33, 37, 41)
-    doc.text('STOCK ACTUAL DE PRODUCTOS', margin, 16)
-    doc.setFontSize(8.5)
-    doc.setFont('helvetica', 'normal')
-    doc.setTextColor(90)
-    doc.text(`Generado: ${new Date().toLocaleString('es-CO', { dateStyle: 'short', timeStyle: 'short' })}`, pageWidth - margin, 16, { align: 'right' })
-    doc.setDrawColor(180, 180, 180)
-    doc.setLineWidth(0.3)
-    doc.line(margin, 20, pageWidth - margin, 20)
-
-    const cuerpo = productosFiltrados.map((p: any) => [
-      p.nombre || '—',
-      p.codigo && p.codigo !== '—' ? p.codigo : '—',
-      p.categoria || '—',
-      String(p.stockActual || 0),
-      String(p.stockMin || 0),
-      String(p.stockMax || 0),
-    ])
-
-    autoTable(doc, {
-      startY: 26,
-      theme: 'striped',
-      headStyles: { fillColor: [52, 58, 64], textColor: 255 },
-      styles: { fontSize: 8, cellPadding: 2 },
-      margin: { left: margin, right: margin },
-      head: [['Producto', 'Código', 'Categoría', 'Stock Actual', 'Stock Mín.', 'Stock Máx.']],
-      body: cuerpo.length ? cuerpo : [['Sin productos registrados', '', '', '', '', '']],
-    })
-
-    doc.save('Stock_Actual_Productos.pdf')
-  }
 
   const cols = (tipo: 'sobre' | 'bajo') => [
     { title: 'Producto', dataIndex: 'nombre', key: 'nombre', render: (v: string) => <strong>{v}</strong> },
@@ -389,7 +364,7 @@ const PanelProductosStock = () => {
         </Col>
       </Row>
 
-      <Card size="small" title="📦 Stock Actual de Todos los Productos" style={{ marginTop: 16 }} extra={<Space><Button size="small" icon={<DownloadOutlined />} onClick={descargarPDFStock}>Descargar PDF</Button><Button icon={<ReloadOutlined />} onClick={cargar} loading={loading} size="small">Refrescar</Button></Space>}>
+      <Card size="small" title="📦 Stock Actual de Todos los Productos" style={{ marginTop: 16 }} extra={<Space><DescargarInventario productos={inventario} proveedores={proveedoresInv} textoInicial={busqueda} puedeVerRecetas={permRecetas.ver} /><Button icon={<ReloadOutlined />} onClick={cargar} loading={loading} size="small">Refrescar</Button></Space>}>
         <Alert
           type="info"
           showIcon

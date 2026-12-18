@@ -24,6 +24,7 @@ import ModalDrawer from '../../components/common/ModalDrawer'
 import { usePermissions } from '../../hooks/usePermissions'
 import { getAll, post, patch, remove } from '../../api/services/api'
 import DescargarInventario from './DescargarInventario'
+import { mapearProductoInventario } from '../../utils/inventarioProductos'
 import { AYUDA_EQUIVALENCIA, CATEGORIAS_INSUMO, ETIQUETA_EQUIVALENCIA, UNIDADES_COMPRA, UNIDADES_CONSUMO, compraDeCategoria, consumoDeCompra } from '../../constants/productos'
 
 const { Title } = Typography
@@ -53,7 +54,6 @@ interface Producto {
   mezclador?: 'OK' | 'PENDIENTE' | 'NA'
 }
 
-const TIPOS_VALIDOS = ['ESTANDAR', 'MATERIA_PRIMA', 'DOSIFICADO'] as const
 
 // Categorías de insumo disponibles (catálogo cerrado). Sólo estas opciones.
 // CAFE_SOLUBLE y CAFE_GRANO reemplazan al campo "Tipo de Café": la dosis se calcula según la categoría.
@@ -123,15 +123,6 @@ const Productos = () => {
   const perm = usePermissions('productos')
   const permRecetas = usePermissions('recetasCafe')
 
-  const normalizeTipo = (t: any): 'ESTANDAR' | 'MATERIA_PRIMA' | 'DOSIFICADO' => {
-    if (typeof t === 'string') {
-      const up = t.trim().toUpperCase();
-      if ((TIPOS_VALIDOS as readonly string[]).includes(up)) return up as any;
-      if (up.includes('MATERIA')) return 'MATERIA_PRIMA';
-      if (up.includes('DOSIF')) return 'DOSIFICADO';
-    }
-    return 'ESTANDAR'
-  }
 
   const loadAll = useCallback(async () => {
     setLoadingTable(true)
@@ -141,28 +132,7 @@ const Productos = () => {
         getAll('/proveedores') as any,
       ])
       const raw: any[] = (respProd as any)?.data || []
-      const mapped: Producto[] = raw.map((p: any) => ({
-        id: Number(p.idProducto),
-        idProveedor: (p.idProveedor as number | null) ?? null,
-        codigo_barras: p.codigoBarras || p.codigo_barras || '',
-        nombre: p.nombreProducto || p.nombre_producto || p.nombre || '',
-        tipo: normalizeTipo(p.tipoProducto ?? p.Tipo_Producto ?? p.tipo),
-        categoria_insumo: (p.categoriaInsumo ?? p.categoria_insumo ?? null) || null,
-        tipo_cafe: (p.tipoCafe ?? p.tipo_cafe ?? null) || null,
-        unidad_compra: p.unidadCompra || p.unidad_compra || 'Unidad',
-        unidad_consumo: p.unidadConsumo || p.unidad_consumo || 'Unidad',
-        equivalencia: Number(p.equivalencia || 1),
-        costo_base: Number(p.costoBase || p.costo_base || 0),
-        iva: Number(p.porcentajeImp || p.IVA || p.iva || 0),
-        costo_total: Number(p.costoTotal || p.costo_total || 0),
-        stock_actual: Number(p.stockActual || p.stock_actual || 0),
-        stock_min: Number(p.stockMin || p.stock_min || 0),
-        stock_max: Number(p.stockMax || p.stock_max || 0),
-        activo: p.estado !== false,
-        variantes: Array.isArray(p.variantesCafe) ? p.variantesCafe : [],
-        costo_sin_mezclador: p.costoSinMezclador != null ? Number(p.costoSinMezclador) : null,
-        mezclador: p.mezclador === 'OK' || p.mezclador === 'PENDIENTE' || p.mezclador === 'NA' ? p.mezclador : undefined,
-      }))
+      const mapped: Producto[] = raw.map(mapearProductoInventario) as Producto[]
       setData(mapped)
       setProveedoresList(respProv?.data || [])
     } catch (e: any) {

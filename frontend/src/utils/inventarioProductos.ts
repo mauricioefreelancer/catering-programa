@@ -29,6 +29,42 @@ export interface ProductoInventario {
   mezclador?: 'OK' | 'PENDIENTE' | 'NA'
 }
 
+const TIPOS_VALIDOS = ['ESTANDAR', 'MATERIA_PRIMA', 'DOSIFICADO'] as const
+
+const normalizarTipo = (t: unknown): ProductoInventario['tipo'] => {
+  if (typeof t === 'string') {
+    const up = t.trim().toUpperCase()
+    if ((TIPOS_VALIDOS as readonly string[]).includes(up)) return up as ProductoInventario['tipo']
+    if (up.includes('MATERIA')) return 'MATERIA_PRIMA'
+    if (up.includes('DOSIF')) return 'DOSIFICADO'
+  }
+  return 'ESTANDAR'
+}
+
+/** Convierte un producto tal como lo devuelve el servidor al formato que usa la descarga de inventario. */
+export const mapearProductoInventario = (p: any): ProductoInventario & { tipo_cafe?: 'SOLUBLE' | 'GRANO' | null } => ({
+  id: Number(p.idProducto),
+  idProveedor: (p.idProveedor as number | null) ?? null,
+  codigo_barras: p.codigoBarras || p.codigo_barras || '',
+  nombre: p.nombreProducto || p.nombre_producto || p.nombre || '',
+  tipo: normalizarTipo(p.tipoProducto ?? p.Tipo_Producto ?? p.tipo),
+  categoria_insumo: (p.categoriaInsumo ?? p.categoria_insumo ?? null) || null,
+  tipo_cafe: (p.tipoCafe ?? p.tipo_cafe ?? null) || null,
+  unidad_compra: p.unidadCompra || p.unidad_compra || 'Unidad',
+  unidad_consumo: p.unidadConsumo || p.unidad_consumo || 'Unidad',
+  equivalencia: Number(p.equivalencia || 1),
+  costo_base: Number(p.costoBase || p.costo_base || 0),
+  iva: Number(p.porcentajeImp || p.IVA || p.iva || 0),
+  costo_total: Number(p.costoTotal || p.costo_total || 0),
+  stock_actual: Number(p.stockActual || p.stock_actual || 0),
+  stock_min: Number(p.stockMin || p.stock_min || 0),
+  stock_max: Number(p.stockMax || p.stock_max || 0),
+  activo: p.estado !== false,
+  variantes: Array.isArray(p.variantesCafe) ? p.variantesCafe : [],
+  costo_sin_mezclador: p.costoSinMezclador != null ? Number(p.costoSinMezclador) : null,
+  mezclador: p.mezclador === 'OK' || p.mezclador === 'PENDIENTE' || p.mezclador === 'NA' ? p.mezclador : undefined,
+})
+
 export interface FiltrosInventario {
   grupos: GrupoInventario[]
   proveedores: number[] // -1 = sin proveedor
