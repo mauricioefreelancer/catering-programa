@@ -3,7 +3,7 @@ import { AuthGuard } from '@nestjs/passport';
 import { Permissions } from '../auth/permissions.guard';
 import { usuarioSesion } from '../inventory/inventory.controller';
 import { DespachosService } from './despachos.service';
-import { AnularDespachoDto, CreateDespachoDto, DevolucionDto, RegistroHistoricoDto } from './dto/despacho.dto';
+import { AnularDespachoDto, AnularLoteRevirtiendoDto, CreateDespachoDto, DevolucionDto, RegistroHistoricoDto } from './dto/despacho.dto';
 
 @Controller()
 @UseGuards(AuthGuard('jwt'))
@@ -49,6 +49,12 @@ export class DespachosController {
   @Post('despachos/lote/:lote/anular')
   @Permissions('despachos', 'eliminar')
   anularLote(@Param('lote') lote: string, @Body() dto: AnularDespachoDto, @Req() req: any) { return this.srv.anularLote(+lote, dto.motivo, usuarioSesion(req)); }
+
+  @Post('despachos/lote/:lote/anular-revirtiendo-devoluciones')
+  @Permissions('despachos', 'eliminar')
+  anularLoteRevirtiendo(@Param('lote') lote: string, @Body() dto: AnularLoteRevirtiendoDto, @Req() req: any) {
+    return this.srv.anularLoteRevirtiendoDevoluciones(+lote, dto.motivo, dto.idsDevoluciones, usuarioSesion(req));
+  }
 
   @Get('despachos/historial')
   @Permissions('despachos', 'ver')

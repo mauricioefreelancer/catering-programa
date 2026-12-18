@@ -1,4 +1,4 @@
-import { IsArray, IsBoolean, IsDateString, IsInt, IsNotEmpty, IsOptional, IsString, Min, MinLength, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsDateString, IsInt, IsNotEmpty, IsOptional, IsString, Min, MinLength, ValidateNested } from 'class-validator';
 import { Type } from 'class-transformer';
 import { PedidoItemDto } from '../../operador-pedido/dto/operador-pedido.dto';
 
@@ -17,6 +17,11 @@ export class CreateDespachoDto {
 
 export class AnularDespachoDto {
   @IsString() @MinLength(3, { message: 'Indica el motivo de la anulación' }) motivo: string;
+}
+
+/** Anula un despacho completo y revierte las devoluciones que ya se habían hecho para corregirlo (sin duplicar stock). */
+export class AnularLoteRevirtiendoDto extends AnularDespachoDto {
+  @IsArray() @ArrayMinSize(1) @ArrayMaxSize(500) @IsInt({ each: true }) idsDevoluciones: number[];
 }
 
 export class DevolucionDto {

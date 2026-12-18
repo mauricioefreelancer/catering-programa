@@ -470,6 +470,73 @@ export class DespachosService {
     return { lote, lineasAnuladas: resumen.lineasAnuladas, pedidoEliminado: avisos.length === 0 && visitasEliminadas.length > 0, visitasEliminadas, avisos };
   }
 
+  /**
+   * Corrección de un despacho mal hecho que ya se arregló con devoluciones del operador: anula el despacho
+   * (el stock vuelve a bodega), revierte esas devoluciones (el stock sale de nuevo, para no contarlo dos veces)
+   * y elimina el pedido. El stock final es el mismo que había con las devoluciones registradas.
+   * Todo ocurre en una sola transacción: si algo falla, no se cambia nada del inventario.
+   */
+  async anularLoteRevirtiendoDevoluciones(lote: number, motivo: string, idsDevoluciones: number[], userId: number) {
+    const ids = [...new Set(idsDevoluciones)];
+    const resumen = await this.prisma.$transaction(async (tx) => {
+      const filas = await tx.despachosBodega.findMany({
+        where: { lote, cantDespachada: { gt: 0 }, idDespachoAnulado: null }, orderBy: { idDespacho: 'asc' },
+        select: { idDespacho: true, cantDespachada: true, pedido: { select: { idProducto: true } } },
+      });
+      if (!filas.length) throw new NotFoundException('Despacho no encontrado o sin productos despachados');
+      const yaAnuladas = await tx.despachosBodega.count({ where: { idDespachoAnulado: { in: filas.map(f => f.idDespacho) } } });
+      if (yaAnuladas === filas.length) throw new BadRequestException('Este despacho ya está anulado');
+
+      // Las devoluciones deben existir y no pueden superar, por producto, lo despachado en este lote.
+      const devs = await tx.devolucionesOperador.findMany({ where: { idDevolucion: { in: ids } }, orderBy: { idDevolucion: 'asc' } });
+      if (devs.length !== ids.length) throw new NotFoundException('Alguna de las devoluciones indicadas no existe o ya fue revertida');
+      const despachado = new Map<number, number>();
+      for (const f of filas) despachado.set(f.pedido.idProducto, (despachado.get(f.pedido.idProducto) ?? 0) + f.cantDespachada);
+      const devuelto = new Map<number, number>();
+      for (const d of devs) devuelto.set(d.idProducto, (devuelto.get(d.idProducto) ?? 0) + d.cantidad);
+      for (const [idProducto, cant] of devuelto) {
+        if (cant > (despachado.get(idProducto) ?? 0)) {
+          throw new BadRequestException(`Las devoluciones del producto #${idProducto} (${cant}) superan lo despachado en este despacho (${despachado.get(idProducto) ?? 0}).`);
+        }
+      }
+
+      // 1) Anular las líneas del despacho: el stock vuelve a bodega.
+      let lineasAnuladas = 0;
+      for (const f of filas) {
+        if (await tx.despachosBodega.findUnique({ where: { idDespachoAnulado: f.idDespacho } })) continue;
+        await this.anularLinea(tx, f.idDespacho, motivo, userId);
+        lineasAnuladas++;
+      }
+      // 2) Revertir las devoluciones (después de anular, así el stock nunca queda negativo en el proceso).
+      for (const d of devs) {
+        await tx.$queryRaw`SELECT "ID_Producto" FROM "PRODUCTOS" WHERE "ID_Producto" = ${d.idProducto} FOR UPDATE`;
+        const [p] = await tx.$queryRaw<{ stock: number }[]>`SELECT "Stock_Actual" AS stock FROM "PRODUCTOS" WHERE "ID_Producto" = ${d.idProducto}`;
+        if (p.stock < d.cantidad) throw new BadRequestException(`No hay stock suficiente para revertir la devolución #${d.idDevolucion}.`);
+        await contextoMovimiento(tx, { usuario: userId, tipo: 'DEVOLUCION', refTipo: 'DEVOLUCION', refId: d.idDevolucion, motivo: `Devolución #${d.idDevolucion} revertida: ${motivo}` });
+        await tx.productos.update({ where: { idProducto: d.idProducto }, data: { stockActual: { decrement: d.cantidad } } });
+        await tx.devolucionesOperador.delete({ where: { idDevolucion: d.idDevolucion } });
+      }
+      const visitas = await tx.$queryRaw<{ idVisita: number }[]>`
+        SELECT DISTINCT p."ID_Grupo" AS "idVisita" FROM "DESPACHOS_BODEGA" d
+        JOIN "PEDIDOS_OPERADOR" p ON p."ID_Pedido" = d."ID_Pedido"
+        WHERE d."Lote" = ${lote} AND p."ID_Grupo" IS NOT NULL`;
+      return { lote, lineasAnuladas, devolucionesRevertidas: devs.length, unidadesRevertidas: devs.reduce((t, d) => t + d.cantidad, 0), visitas: visitas.map(v => v.idVisita) };
+    }, { timeout: 120000, maxWait: 30000 });
+
+    const visitasEliminadas: number[] = [];
+    const avisos: string[] = [];
+    for (const idVisita of resumen.visitas) {
+      try {
+        await this.pedidos.anularVisita(idVisita, `Despacho #${lote} anulado: ${motivo}`, userId);
+        visitasEliminadas.push(idVisita);
+      } catch (e: any) {
+        avisos.push(`El pedido (visita #${idVisita}) no se pudo eliminar: ${e?.response?.message ?? e?.message ?? 'error'}`);
+      }
+    }
+    const { visitas: _v, ...resto } = resumen;
+    return { ...resto, pedidoEliminado: avisos.length === 0 && visitasEliminadas.length > 0, visitasEliminadas, avisos };
+  }
+
   private async anularLinea(tx: Prisma.TransactionClient, idDespacho: number, motivo: string, userId: number) {
     {
       await contextoMovimiento(tx, { usuario: userId });
