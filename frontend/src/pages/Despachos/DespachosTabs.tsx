@@ -5,6 +5,7 @@ import dayjs from 'dayjs'
 import { usePermissions } from '../../hooks/usePermissions'
 import { apiService } from '../../api/services/api'
 import { descargarTirilla, descargarTirillaRtf } from '../../utils/tirillaDespacho'
+import DescargarDespachos from './DescargarDespachos'
 
 const { Text } = Typography
 const { RangePicker } = DatePicker
@@ -117,6 +118,7 @@ export function HistorialDespachos() {
         <RangePicker value={rango} onChange={(v) => { if (v && v[0] && v[1]) { setRango([v[0], v[1]]); setPagina(1) } }} format="DD/MM/YYYY" allowClear={false} />
         <Input allowClear placeholder="Buscar máquina, cliente u operador" value={buscar} onChange={(e) => { setBuscar(e.target.value); setPagina(1) }} style={{ width: 300 }} />
         <Button icon={<ReloadOutlined />} onClick={cargar} loading={cargando}>Recargar</Button>
+        <DescargarDespachos rangoInicial={rango} />
       </Space>
       <Table
         rowKey="lote" size="small" loading={cargando} dataSource={data} scroll={{ x: 1100 }}

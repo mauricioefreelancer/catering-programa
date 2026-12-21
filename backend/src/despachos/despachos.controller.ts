@@ -56,6 +56,10 @@ export class DespachosController {
     return this.srv.anularLoteRevirtiendoDevoluciones(+lote, dto.motivo, dto.idsDevoluciones, usuarioSesion(req));
   }
 
+  @Get('despachos/exportar')
+  @Permissions('despachos', 'ver')
+  exportar(@Query() q: { fechaDesde?: string; fechaHasta?: string }, @Req() req: any) { return this.srv.exportar(q, usuarioSesion(req)); }
+
   @Get('despachos/historial')
   @Permissions('despachos', 'ver')
   historial(@Query() q: { skip?: string; take?: string; fechaDesde?: string; fechaHasta?: string; buscar?: string }) { return this.srv.historial(q); }

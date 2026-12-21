@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException, ForbiddenException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateDespachoDto } from './dto/despacho.dto';
 import { DespachosBodega, Prisma } from '@prisma/client';
@@ -402,6 +402,44 @@ export class DespachosService {
       data: data.map(d => ({ ...d, estado: d.originales > 0 && d.lineas === 0 ? 'ANULADO' : d.lineas < d.originales ? 'PARCIAL' : 'VIGENTE' })),
       total, skip, take,
     };
+  }
+
+  /**
+   * Datos para descargar los despachos en Excel: una fila por línea de despacho del período (o de todo el historial
+   * si no se indican fechas), incluidas las anulaciones y las líneas que no salieron por falta de stock.
+   * Solo lectura. Los filtros finos (cliente, operador, anulados) los aplica la pantalla.
+   */
+  async exportar(q: { fechaDesde?: string; fechaHasta?: string }, userId: number) {
+    // El rol Operador tiene permiso de ver despachos (para su propia operación), pero la exportación no es para operadores.
+    const u = await this.prisma.usuariosSistema.findUnique({ where: { idUsuario: userId }, select: { idRol: true, rol: { select: { nombreRol: true } } } });
+    if (u?.idRol === 4 || String(u?.rol?.nombreRol ?? '').toUpperCase().includes('OPERADOR')) {
+      throw new ForbiddenException('La descarga de despachos no está disponible para operadores');
+    }
+    const { desde, hasta } = rangoColombia(q.fechaDesde, q.fechaHasta);
+    const fDesde = desde ? Prisma.sql`AND d."Fecha_Hora" >= ${desde}` : Prisma.empty;
+    const fHasta = hasta ? Prisma.sql`AND d."Fecha_Hora" < ${hasta}` : Prisma.empty;
+    const lineas = await this.prisma.$queryRaw<any[]>`
+      SELECT d."ID_Despacho" AS "idDespacho", d."Lote" AS lote, d."Fecha_Hora" AS "fechaHora", p."ID_Grupo" AS "idVisita",
+             v."Despacho_Recibido_En" AS "recibidoEn", m."Serial" AS serial, m."Tipo" AS "tipoMaquina",
+             c."ID_Cliente" AS "idCliente", c."Razon_Social" AS cliente, o."ID_Operador" AS "idOperador", o."Nombre_Completo" AS operador,
+             u."Nombre_Completo" AS usuario, mp."Espiral_Codigo" AS espiral, pr."ID_Producto" AS "idProducto", pr."Nombre_Producto" AS producto,
+             p."Cant_Sugerida" AS pedido, d."Cant_Despachada" AS cantidad, d."Precio_Unitario"::float AS precio, d."Valor"::float AS valor,
+             pr."Costo_Base"::float AS costo, (d."ID_Despacho_Anulado" IS NOT NULL) AS "esAnulacion",
+             EXISTS (SELECT 1 FROM "DESPACHOS_BODEGA" x WHERE x."ID_Despacho_Anulado" = d."ID_Despacho") AS "fueAnulado",
+             d."Observaciones" AS observaciones
+      FROM "DESPACHOS_BODEGA" d
+      JOIN "PEDIDOS_OPERADOR" p ON p."ID_Pedido" = d."ID_Pedido"
+      JOIN "MAQUINAS_Y_TIENDAS" m ON m."ID_Maquina" = p."ID_Maquina"
+      LEFT JOIN "CLIENTES" c ON c."ID_Cliente" = m."ID_Cliente"
+      JOIN "OPERADORES" o ON o."ID_Operador" = p."ID_Operador"
+      JOIN "PRODUCTOS" pr ON pr."ID_Producto" = p."ID_Producto"
+      LEFT JOIN "MAPA_MATERIA_PRIMA" mp ON mp."ID_Mapa_MP" = COALESCE(d."ID_Mapa_MP", p."ID_Mapa_MP")
+      LEFT JOIN "USUARIOS_SISTEMA" u ON u."ID_Usuario" = d."ID_Usuario"
+      LEFT JOIN "VISITAS" v ON v."ID_Visita" = p."ID_Grupo"
+      WHERE d."Lote" IS NOT NULL ${fDesde} ${fHasta}
+      ORDER BY d."Fecha_Hora", d."ID_Despacho"
+      LIMIT 100000`;
+    return { lineas, total: lineas.length };
   }
 
   /** Productos de un despacho: lo despachado (con su precio y valor) y lo que no se despachó. */
