@@ -3,6 +3,7 @@ import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
 import { PrismaService } from '../prisma/prisma.service';
 import { JwtPayload } from './permissions.guard';
+import { usuarioEnCache } from './cache-sesion';
 
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
@@ -15,10 +16,10 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   }
 
   async validate(payload: any): Promise<JwtPayload> {
-    const usuario = await this.prisma.usuariosSistema.findUnique({
+    const usuario = await usuarioEnCache(payload.sub, () => this.prisma.usuariosSistema.findUnique({
       where: { idUsuario: payload.sub },
       include: { rol: true },
-    });
+    }));
     if (!usuario || !usuario.estado) {
       throw new UnauthorizedException('Usuario no encontrado o inactivo');
     }

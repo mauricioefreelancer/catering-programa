@@ -1,3 +1,4 @@
+import { limpiarCacheSesiones } from '../auth/cache-sesion';
 import { Injectable, NotFoundException, ConflictException, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateOperadorDto, UpdateOperadorDto, QueryOperadorDto } from './dto/operador.dto';
@@ -201,7 +202,7 @@ export class OperatorsService {
       if (norm.fechaIngreso) opData.fechaIngreso = new Date(norm.fechaIngreso);
       if (norm.estado !== undefined) opData.estado = norm.estado;
       return tx.operadores.update({ where: { idOperador: id }, data: opData, include: { usuario: true } });
-    });
+    }).then((r) => { limpiarCacheSesiones(); return r; });
   }
 
   async remove(id: number) {
@@ -217,6 +218,6 @@ export class OperatorsService {
         await tx.usuariosSistema.delete({ where: { idUsuario: op.idUsuario } });
       }
       return op;
-    });
+    }).then((r) => { limpiarCacheSesiones(); return r; });
   }
 }

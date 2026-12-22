@@ -4,6 +4,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import * as bcrypt from 'bcrypt';
 import { JwtPayload } from './permissions.guard';
 import { randomUUID } from 'crypto';
+import { limpiarCacheSesiones } from './cache-sesion';
 
 const SIGN_EXPIRES = (v: string) =>
   v as unknown as NonNullable<JwtSignOptions>['expiresIn'];
@@ -62,6 +63,7 @@ export class AuthService {
       where: { idUsuario: usuario.idUsuario },
       data: { ultimoAcceso: new Date(), ...(esOperador ? { sesionActiva: payload.sid } : {}) },
     });
+    limpiarCacheSesiones(); // la sesión anterior del operador deja de valer en el acto
 
     return {
       accessToken: this.jwtService.sign(payload, {

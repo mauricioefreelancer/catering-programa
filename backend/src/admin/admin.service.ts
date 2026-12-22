@@ -1,3 +1,4 @@
+import { limpiarCacheSesiones } from '../auth/cache-sesion';
 import { Injectable, NotFoundException, ConflictException, ForbiddenException, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { Prisma } from '@prisma/client';
@@ -76,12 +77,16 @@ export class AdminService {
 
   async updateRol(id: number, dto: UpdateRolDto) {
     await this.findOneRol(id);
-    return this.prisma.rolesPerfiles.update({ where: { idRol: id }, data: dto });
+    const r = await this.prisma.rolesPerfiles.update({ where: { idRol: id }, data: dto });
+    limpiarCacheSesiones();
+    return r;
   }
 
   async removeRol(id: number) {
     await this.findOneRol(id);
-    return this.prisma.rolesPerfiles.delete({ where: { idRol: id } });
+    const r = await this.prisma.rolesPerfiles.delete({ where: { idRol: id } });
+    limpiarCacheSesiones();
+    return r;
   }
 
   async findAllUsuarios(query: QueryAdminDto) {
@@ -132,6 +137,7 @@ export class AdminService {
         if (norm.password) dataUpdate.passwordHash = await bcrypt.hash(norm.password, 10);
         if (Object.keys(dataUpdate).length > 0) {
           await this.prisma.usuariosSistema.update({ where: { idUsuario: exists.idUsuario }, data: dataUpdate });
+          limpiarCacheSesiones();
         }
         return this.findOneUsuario(exists.idUsuario);
       }
@@ -167,12 +173,14 @@ export class AdminService {
     if (norm.estado !== undefined) data.estado = norm.estado;
     if (dto.permisosExcepcion !== undefined) data.permisosExcepcion = dto.permisosExcepcion;
     if (norm.password) data.passwordHash = await bcrypt.hash(norm.password, 10);
-    return this.prisma.usuariosSistema.update({ where: { idUsuario: id }, data, include: { rol: true } });
+    const u = await this.prisma.usuariosSistema.update({ where: { idUsuario: id }, data, include: { rol: true } });
+    limpiarCacheSesiones();
+    return u;
   }
 
   async removeUsuario(id: number) {
     const u = await this.findOneUsuario(id);
-    return this.prisma.$transaction(async (tx) => {
+    const borrado = await this.prisma.$transaction(async (tx) => {
       // Si el usuario tiene Operador vinculado, borramos PRIMERO el Operador para NO violar FK onDelete Restrict
       const op = await tx.operadores.findUnique({ where: { idUsuario: id } });
       if (op?.idOperador) {
@@ -180,6 +188,8 @@ export class AdminService {
       }
       return tx.usuariosSistema.delete({ where: { idUsuario: id } });
     });
+    limpiarCacheSesiones();
+    return borrado;
   }
 
   // =========== META TABLAS (Panel de Datos Maestro) ======================

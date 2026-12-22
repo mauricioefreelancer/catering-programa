@@ -1,12 +1,30 @@
 import { Injectable, OnModuleInit } from '@nestjs/common';
 import { PrismaClient } from '@prisma/client';
 
+/**
+ * Pool de conexiones a la base: por defecto Prisma abre solo 9 y espera 10 s, y en horas pico (envío de pedidos
+ * y despachos al tiempo) se agotaba. Se amplía a 20 conexiones y 30 s de espera, sin pisar lo que ya traiga la URL.
+ * Se puede ajustar con DB_POOL_LIMIT y DB_POOL_TIMEOUT (segundos).
+ */
+export function urlConPool(url?: string): string | undefined {
+  if (!url) return url;
+  try {
+    const u = new URL(url);
+    if (!u.searchParams.has('connection_limit')) u.searchParams.set('connection_limit', process.env.DB_POOL_LIMIT || '20');
+    if (!u.searchParams.has('pool_timeout')) u.searchParams.set('pool_timeout', process.env.DB_POOL_TIMEOUT || '30');
+    return u.toString();
+  } catch {
+    return url;
+  }
+}
+
 @Injectable()
 export class PrismaService extends PrismaClient implements OnModuleInit {
   constructor() {
     super({
       errorFormat: 'minimal',
       log: ['warn','error'],
+      datasources: { db: { url: urlConPool(process.env.DATABASE_URL) } },
     });
   }
 
