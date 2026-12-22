@@ -17,6 +17,7 @@ import dayjs, { Dayjs } from 'dayjs'
 import ModalDrawer from '../../components/common/ModalDrawer'
 import { usePermissions } from '../../hooks/usePermissions'
 import { getAll, post, patch, remove } from '../../api/services/api'
+import CambiarEstado from '../../components/CambiarEstado'
 
 const { Title } = Typography
 
@@ -171,6 +172,11 @@ const Clientes = () => {
             >
               Editar
             </Button>
+          )}
+          {perm.editar && (
+            <CambiarEstado ruta="/clientes" id={r.id} activo={r.estado === 'ACTIVO'} articulo="al cliente" nombre={r.razon_social}
+              efectoDesactivar="Quedará marcado como inactivo. No se borra ningún dato ni se tocan sus máquinas."
+              onCambiado={(a) => setData((d) => d.map((x) => (x.id === r.id ? { ...x, estado: a ? 'ACTIVO' : 'INACTIVO' } : x)))} />
           )}
           {perm.eliminar && (
             <Popconfirm title="¿Eliminar cliente?" onConfirm={() => handleDelete(r.id)} okText="Eliminar" cancelText="Cancelar" okButtonProps={{ danger: true }}>

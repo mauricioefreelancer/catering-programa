@@ -1,3 +1,4 @@
+import { SoloEngenitixGuard } from '../auth/solo-engenitix.guard';
 import { Controller, Get, Post, Body, Patch, Param, Delete, Query, UseGuards } from '@nestjs/common';
 import { ProvidersService } from './providers.service';
 import { CreateProveedorDto, UpdateProveedorDto, QueryProveedorDto } from './dto/proveedor.dto';
@@ -13,5 +14,5 @@ export class ProvidersController {
   @Get(':id') @Permissions('proveedores', 'ver') findOne(@Param('id') id: string) { return this.srv.findOne(+id); }
   @Post() @Permissions('proveedores', 'crear') create(@Body() dto: CreateProveedorDto) { return this.srv.create(dto); }
   @Patch(':id') @Permissions('proveedores', 'editar') update(@Param('id') id: string, @Body() dto: UpdateProveedorDto) { return this.srv.update(+id, dto); }
-  @Delete(':id') @Permissions('proveedores', 'eliminar') remove(@Param('id') id: string) { return this.srv.remove(+id); }
+  @Delete(':id') @Permissions('proveedores', 'eliminar') @UseGuards(SoloEngenitixGuard) remove(@Param('id') id: string) { return this.srv.remove(+id); }
 }

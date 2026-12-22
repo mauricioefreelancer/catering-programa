@@ -17,6 +17,8 @@ import { PlusOutlined, SearchOutlined, EditOutlined, DeleteOutlined, ReloadOutli
 import ModalDrawer from '../../components/common/ModalDrawer'
 import { usePermissions } from '../../hooks/usePermissions'
 import { getAll, post, patch, remove } from '../../api/services/api'
+import CambiarEstado from '../../components/CambiarEstado'
+import { useEsEngenitix } from '../../hooks/useEsEngenitix'
 
 const { Title } = Typography
 const { Option } = Select
@@ -46,6 +48,7 @@ const Proveedores = () => {
   const [fetching, setFetching] = useState(true)
   const [condPago, setCondPago] = useState<string>('CONTADO')
   const perm = usePermissions('proveedores')
+  const esEngenitix = useEsEngenitix()
 
   const loadData = useCallback(async () => {
     setFetching(true)
@@ -190,7 +193,12 @@ const Proveedores = () => {
                 Editar
               </Button>
             )}
-            {perm.eliminar && (
+            {perm.editar && (
+              <CambiarEstado ruta="/proveedores" id={r.id} activo={r.estado === 'ACTIVO'} articulo="al proveedor" nombre={r.razon_social}
+                efectoDesactivar="Quedará marcado como inactivo. No se borra ningún dato ni sus productos asociados."
+                onCambiado={() => loadData()} />
+            )}
+            {perm.eliminar && esEngenitix && (
               <Popconfirm title="Eliminar proveedor?" onConfirm={() => handleDelete(r.id)} okText="Eliminar" cancelText="Cancelar" okButtonProps={{ danger: true }}>
                 <Button type="link" danger icon={<DeleteOutlined />}>
                   Eliminar

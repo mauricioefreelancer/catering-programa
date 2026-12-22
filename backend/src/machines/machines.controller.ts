@@ -1,3 +1,4 @@
+import { SoloEngenitixGuard } from '../auth/solo-engenitix.guard';
 import { Controller, Get, Post, Body, Patch, Param, Delete, Query, UseGuards, Req } from '@nestjs/common';
 import { Request } from 'express';
 import { MachinesService } from './machines.service';
@@ -16,7 +17,7 @@ export class MachinesController {
   @Get(':id') @Permissions('maquinas', 'ver') findOne(@Param('id') id: string) { return this.srv.findOne(+id); }
   @Post() @Permissions('maquinas', 'crear') create(@Body() dto: CreateMaquinaDto, @Req() req: Request) { return this.srv.create(dto, this.userId(req), this.clientIp(req)); }
   @Patch(':id') @Permissions('maquinas', 'editar') update(@Param('id') id: string, @Body() dto: UpdateMaquinaDto, @Req() req: Request) { return this.srv.update(+id, dto, this.userId(req), this.clientIp(req)); }
-  @Delete(':id') @Permissions('maquinas', 'eliminar') remove(@Param('id') id: string) { return this.srv.remove(+id); }
+  @Delete(':id') @Permissions('maquinas', 'eliminar') @UseGuards(SoloEngenitixGuard) remove(@Param('id') id: string) { return this.srv.remove(+id); }
 
   private userId(req: Request): number | null {
     const u = (req as any).user as any;

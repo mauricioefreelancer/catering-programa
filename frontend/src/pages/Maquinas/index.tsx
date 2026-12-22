@@ -29,6 +29,8 @@ import { usePermissions } from '../../hooks/usePermissions'
 import { apiService } from '../../api/services/api'
 import { jsPDF } from 'jspdf'
 import autoTable from 'jspdf-autotable'
+import CambiarEstado from '../../components/CambiarEstado'
+import { useEsEngenitix } from '../../hooks/useEsEngenitix'
 
 const { Title } = Typography
 const { Option } = Select
@@ -239,6 +241,7 @@ const Maquinas = () => {
   // Cafeteras: si dispensa con mezclador (el insumo Mezclador va en una tolva).
   const [llevaMezclador, setLlevaMezclador] = useState(true)
   const perm = usePermissions('maquinas')
+  const esEngenitix = useEsEngenitix()
   const permRecetas = usePermissions('recetasCafe')
 
   const [openEspModal, setOpenEspModal] = useState(false)
@@ -744,7 +747,12 @@ const Maquinas = () => {
       render: (_: any, r: Maquina) => (
         <Space>
           {perm.editar && <Button type="link" icon={<EditOutlined />} onClick={() => openEdit(r)}>Editar</Button>}
-          {perm.eliminar && (
+          {perm.editar && (
+            <CambiarEstado ruta="/maquinas" id={r.id} activo={r.estado !== 'FUERA_SERVICIO'} articulo="la máquina" nombre={r.serial}
+              efectoDesactivar="Quedará fuera de servicio. No se borra su configuración ni su historial."
+              onCambiado={(a) => setData((d) => d.map((x) => (x.id === r.id ? { ...x, estado: a ? 'OPERANDO' : 'FUERA_SERVICIO' } : x)))} />
+          )}
+          {perm.eliminar && esEngenitix && (
             <Popconfirm title="¿Eliminar máquina?" onConfirm={() => handleDelete(r.id)} okText="Eliminar" cancelText="Cancelar" okButtonProps={{ danger: true }}>
               <Button type="link" danger icon={<DeleteOutlined />}>Eliminar</Button>
             </Popconfirm>

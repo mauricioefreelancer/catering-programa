@@ -16,6 +16,8 @@ import { PlusOutlined, SearchOutlined, EditOutlined, DeleteOutlined, UserOutline
 import ModalDrawer from '../../components/common/ModalDrawer'
 import { usePermissions } from '../../hooks/usePermissions'
 import { getAll, post, patch, remove } from '../../api/services/api'
+import CambiarEstado from '../../components/CambiarEstado'
+import { useEsEngenitix } from '../../hooks/useEsEngenitix'
 
 const { Title } = Typography
 const { Option } = Select
@@ -51,6 +53,7 @@ const Operadores = () => {
   const [loading, setLoading] = useState(false)
   const [loadingTable, setLoadingTable] = useState(false)
   const perm = usePermissions('operadores')
+  const esEngenitix = useEsEngenitix()
 
   const loadData = useCallback(async () => {
     setLoadingTable(true)
@@ -250,7 +253,12 @@ const Operadores = () => {
               Editar
             </Button>
           )}
-          {perm.eliminar && (
+          {perm.editar && (
+            <CambiarEstado ruta="/operadores" id={r.id} activo={r.estado === 'ACTIVO'} articulo="al operador" nombre={r.nombre}
+              efectoDesactivar="No podrá ingresar al sistema mientras esté inactivo. Sus máquinas y su historial se conservan."
+              onCambiado={(a) => setData((d) => d.map((x) => (x.id === r.id ? { ...x, estado: a ? 'ACTIVO' : 'INACTIVO' } : x)))} />
+          )}
+          {perm.eliminar && esEngenitix && (
             <Popconfirm title="¿Eliminar operador?" onConfirm={() => handleDelete(r.id)} okText="Eliminar" cancelText="Cancelar" okButtonProps={{ danger: true }}>
               <Button type="link" danger icon={<DeleteOutlined />}>Eliminar</Button>
             </Popconfirm>
